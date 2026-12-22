@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<RootNamespace>ScholarPay.Shared</RootNamespace>
+		<!-- ScholarPay is C#-only; allow the 'Shared' namespace segment without VB.NET keyword conflicts (CA1716). -->
+		<NoWarn>$(NoWarn);CA1716</NoWarn>
+	</PropertyGroup>
+</Project>

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+	<PropertyGroup>
+		<RootNamespace>ScholarPay.Reconciliation.Api</RootNamespace>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\ScholarPay.Shared\ScholarPay.Shared.csproj" />
+	</ItemGroup>
+</Project>

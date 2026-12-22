@@ -1,2 +1,7 @@
 <Solution>
+	<Project Path="ScholarPay.Billing.Api/ScholarPay.Billing.Api.csproj" />
+	<Project Path="ScholarPay.Gateway.Mock/ScholarPay.Gateway.Mock.csproj" />
+	<Project Path="ScholarPay.Payments.Worker/ScholarPay.Payments.Worker.csproj" />
+	<Project Path="ScholarPay.Reconciliation.Api/ScholarPay.Reconciliation.Api.csproj" />
+	<Project Path="ScholarPay.Shared/ScholarPay.Shared.csproj" />
 </Solution>
