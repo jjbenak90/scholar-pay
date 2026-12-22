@@ -6,7 +6,7 @@
 - **Frontend runtime & tooling**: Angular (latest, standalone components, Signals, `OnPush` change detection, reactive forms, functional HTTP interceptors & route guards), TypeScript (`strict: true`, `isolatedModules: true`), Tailwind CSS v4, ESLint flat config (`typescript-eslint`, `@angular-eslint`, `eslint-plugin-playwright`, `eslint-config-prettier`), Prettier, Vitest, Testing Library (`@testing-library/angular`, `@testing-library/user-event`), and Playwright + `@axe-core/playwright` (`apps/web/e2e/`).
 - **Observability, containers & CI/CD**: Docker Compose (`infra/docker-compose.yml`) with local `.NET Aspire Dashboard` (`http://localhost:18888`), Datadog production OTLP override & dashboards (`infra/docker-compose.datadog.yml`, `infra/datadog/`), and GitHub Actions (`ci.yml`, `pr-guardrails.yml`).
 - **Directory layout & colocation**:
-    - `src/ScholarPay.sln`: solution root for all `.NET 10` services and test projects.
+    - `src/ScholarPay.slnx`: solution root for all `.NET 10` services and test projects.
     - `src/ScholarPay.Shared/`: cross-service event contracts, OpenTelemetry/Serilog observability setup, `PiiRedactor`, constant-time HMAC-SHA256 `WebhookSigner`, and JWT demo auth helpers.
     - `src/ScholarPay.Billing.Api/`: K-12 & Higher-Ed institutions, payment plan templates, student enrollments, installment schedules, tokenized payment methods, `Idempotency-Key` middleware, MongoDB Transactional Outbox publisher, Autopay trigger, and SignalR live updates hub.
     - `src/ScholarPay.Payments.Worker/`: MassTransit consumer for `PaymentRequested`, Polly-resilient gateway HTTP client, DLQ fault handling, and Autopay scheduler.
@@ -98,7 +98,7 @@
 
 - PowerShell 5.1 does not support `&&` as a command separator; chain commands with `;` or check `$LASTEXITCODE`.
 - **Backend verification** (from repo root):
-    - `dotnet build src/ScholarPay.sln -c Release --warnaserror`
+    - `dotnet build src/ScholarPay.slnx -c Release --warnaserror`
     - `dotnet test tests/ScholarPay.UnitTests/ScholarPay.UnitTests.csproj -c Release --no-build; dotnet test tests/ScholarPay.ArchTests/ScholarPay.ArchTests.csproj -c Release --no-build`
     - `dotnet test tests/ScholarPay.IntegrationTests/ScholarPay.IntegrationTests.csproj -c Release` (requires Docker Desktop running)
 - **Frontend verification** (from `apps/web/`):
