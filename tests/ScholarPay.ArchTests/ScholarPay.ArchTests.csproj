@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<RootNamespace>ScholarPay.ArchTests</RootNamespace>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="FluentAssertions" />
+		<PackageReference Include="Microsoft.NET.Test.Sdk" />
+		<PackageReference Include="NetArchTest.Rules" />
+		<PackageReference Include="xunit" />
+		<PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\src\ScholarPay.Shared\ScholarPay.Shared.csproj" />
+		<ProjectReference Include="..\..\src\ScholarPay.Billing.Api\ScholarPay.Billing.Api.csproj" />
+		<ProjectReference Include="..\..\src\ScholarPay.Payments.Worker\ScholarPay.Payments.Worker.csproj" />
+		<ProjectReference Include="..\..\src\ScholarPay.Gateway.Mock\ScholarPay.Gateway.Mock.csproj" />
+		<ProjectReference Include="..\..\src\ScholarPay.Reconciliation.Api\ScholarPay.Reconciliation.Api.csproj" />
+	</ItemGroup>
+</Project>

@@ -1,4 +1,7 @@
 <Solution>
+	<Project Path="../tests/ScholarPay.ArchTests/ScholarPay.ArchTests.csproj" />
+	<Project Path="../tests/ScholarPay.IntegrationTests/ScholarPay.IntegrationTests.csproj" />
+	<Project Path="../tests/ScholarPay.UnitTests/ScholarPay.UnitTests.csproj" />
 	<Project Path="ScholarPay.Billing.Api/ScholarPay.Billing.Api.csproj" />
 	<Project Path="ScholarPay.Gateway.Mock/ScholarPay.Gateway.Mock.csproj" />
 	<Project Path="ScholarPay.Payments.Worker/ScholarPay.Payments.Worker.csproj" />
