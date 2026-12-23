@@ -1,4 +1,5 @@
 using ScholarPay.Billing.Api.Infrastructure;
+using ScholarPay.Billing.Api.Services;
 using ScholarPay.Shared;
 using ScholarPay.Shared.Observability;
 using ScholarPay.Shared.Security;
@@ -12,6 +13,7 @@ builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 builder.Services.AddScholarPayAuth(builder.Configuration);
 builder.Services.AddBillingMongo(builder.Configuration);
+builder.Services.AddSingleton<PaymentSubmissionService>();
 
 var allowedOrigin = builder.Configuration["Frontend:Origin"] ?? DefaultFrontendOrigin;
 builder.Services.AddCors(options =>
