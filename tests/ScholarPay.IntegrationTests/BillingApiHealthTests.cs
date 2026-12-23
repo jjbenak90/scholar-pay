@@ -18,6 +18,8 @@ public sealed class BillingApiHealthTests(WebApplicationFactory<Program> factory
 		{
 			builder.UseSetting("Mongo:SkipStartupInitialization", "true");
 			builder.UseSetting("Mongo:ConnectionString", "mongodb://127.0.0.1:1");
+			builder.UseSetting("Messaging:UseInMemoryTransport", "true");
+			builder.UseSetting("Messaging:SkipOutboxPublisher", "true");
 		});
 
 		using var client = configuredFactory.CreateClient();

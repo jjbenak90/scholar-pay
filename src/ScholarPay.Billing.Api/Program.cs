@@ -13,6 +13,7 @@ builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 builder.Services.AddScholarPayAuth(builder.Configuration);
 builder.Services.AddBillingMongo(builder.Configuration);
+builder.Services.AddBillingMessaging(builder.Configuration);
 builder.Services.AddSingleton<PaymentSubmissionService>();
 
 var allowedOrigin = builder.Configuration["Frontend:Origin"] ?? DefaultFrontendOrigin;
