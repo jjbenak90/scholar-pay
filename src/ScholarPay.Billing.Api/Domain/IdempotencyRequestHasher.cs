@@ -1,0 +1,31 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace ScholarPay.Billing.Api.Domain;
+
+public static class IdempotencyRequestHasher
+{
+	public static string ComputePaymentHash(
+		string enrollmentId,
+		int installmentNumber,
+		long amountCents,
+		string currency,
+		string paymentMethodToken)
+	{
+		ArgumentException.ThrowIfNullOrWhiteSpace(enrollmentId);
+		ArgumentException.ThrowIfNullOrWhiteSpace(currency);
+		ArgumentException.ThrowIfNullOrWhiteSpace(paymentMethodToken);
+
+		var canonical = string.Join(
+			'|',
+			enrollmentId.Trim(),
+			installmentNumber.ToString(CultureInfo.InvariantCulture),
+			amountCents.ToString(CultureInfo.InvariantCulture),
+			currency.Trim().ToUpperInvariant(),
+			paymentMethodToken.Trim());
+
+		var hashBytes = SHA256.HashData(Encoding.UTF8.GetBytes(canonical));
+		return Convert.ToHexStringLower(hashBytes);
+	}
+}

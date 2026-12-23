@@ -12,5 +12,6 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\..\src\ScholarPay.Shared\ScholarPay.Shared.csproj" />
+		<ProjectReference Include="..\..\src\ScholarPay.Billing.Api\ScholarPay.Billing.Api.csproj" />
 	</ItemGroup>
 </Project>
