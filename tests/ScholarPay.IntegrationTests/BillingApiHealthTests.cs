@@ -1,7 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using FluentAssertions;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
 using ScholarPay.Shared;
 using Xunit;
 
@@ -13,7 +15,18 @@ public sealed class BillingApiHealthTests(WebApplicationFactory<Program> factory
 	[Fact]
 	public async Task GetHealth_ReturnsOkWithBillingServiceName()
 	{
-		using var client = factory.CreateClient();
+		using var configuredFactory = factory.WithWebHostBuilder(builder =>
+		{
+			builder.ConfigureAppConfiguration((_, config) =>
+			{
+				config.AddInMemoryCollection(new Dictionary<string, string?>
+				{
+					["Mongo:SkipStartupInitialization"] = "true",
+				});
+			});
+		});
+
+		using var client = configuredFactory.CreateClient();
 
 		var response = await client.GetAsync(new Uri("/health", UriKind.Relative));
 

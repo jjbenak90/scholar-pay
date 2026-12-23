@@ -10,7 +10,7 @@
 		<PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="8.6.1" />
 
 		<!-- Persistence & Messaging -->
-		<PackageVersion Include="MongoDB.Driver" Version="2.30.0" />
+		<PackageVersion Include="MongoDB.Driver" Version="3.14.2" />
 		<PackageVersion Include="MassTransit" Version="8.3.6" />
 		<PackageVersion Include="MassTransit.RabbitMQ" Version="8.3.6" />
 
