@@ -1,6 +1,7 @@
 using MassTransit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using ScholarPay.Billing.Api.Consumers;
 
 namespace ScholarPay.Billing.Api.Infrastructure;
 
@@ -45,6 +46,9 @@ public static class BillingMessagingExtensions
 		services.AddMassTransit(bus =>
 		{
 			bus.SetKebabCaseEndpointNameFormatter();
+			bus.AddConsumer<PaymentSucceededConsumer>();
+			bus.AddConsumer<PaymentFailedConsumer>();
+			bus.AddConsumer<PaymentReplayRequestedConsumer>();
 
 			if (options.UseInMemoryTransport)
 			{

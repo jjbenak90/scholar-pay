@@ -1,3 +1,4 @@
+using ScholarPay.Billing.Api.Hubs;
 using ScholarPay.Billing.Api.Infrastructure;
 using ScholarPay.Billing.Api.Services;
 using ScholarPay.Shared;
@@ -10,6 +11,7 @@ const string DefaultFrontendOrigin = "http://localhost:4200";
 var builder = WebApplication.CreateBuilder(args);
 builder.AddScholarPayObservability(ServiceNames.BillingApi);
 builder.Services.AddControllers();
+builder.Services.AddSignalR();
 builder.Services.AddOpenApi();
 builder.Services.AddScholarPayAuth(builder.Configuration);
 builder.Services.AddBillingMongo(builder.Configuration);
@@ -37,5 +39,6 @@ app.UseAuthorization();
 
 app.MapOpenApi();
 app.MapControllers();
+app.MapHub<PaymentStatusHub>(PaymentStatusHub.HubPath);
 
 app.Run();
