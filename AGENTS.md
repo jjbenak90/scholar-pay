@@ -2,7 +2,7 @@
 
 ## Stack & Project Layout
 
-- **Backend runtime & tooling**: .NET 10 LTS, ASP.NET Core Web API & Minimal APIs, SignalR, MongoDB (single-node replica set `rs0` for multi-document ACID transactions), RabbitMQ + MassTransit (Transactional Outbox & DLQ), Polly (`Microsoft.Extensions.Http.Resilience`), OpenTelemetry (OTLP traces, metrics, and Serilog trace-correlated structured JSON logs), Roslyn analyzers (`TreatWarningsAsErrors`), xUnit, NetArchTest, and Testcontainers (MongoDB + RabbitMQ).
+- **Backend runtime & tooling**: .NET 10 LTS, ASP.NET Core Web API (`[ApiController]` / `ControllerBase` under `Controllers/`), SignalR, MongoDB (single-node replica set `rs0` for multi-document ACID transactions), RabbitMQ + MassTransit (Transactional Outbox & DLQ), Polly (`Microsoft.Extensions.Http.Resilience`), OpenTelemetry (OTLP traces, metrics, and Serilog trace-correlated structured JSON logs), Roslyn analyzers (`TreatWarningsAsErrors`), xUnit, NetArchTest, and Testcontainers (MongoDB + RabbitMQ).
 - **Frontend runtime & tooling**: Angular (latest, standalone components, Signals, `OnPush` change detection, reactive forms, functional HTTP interceptors & route guards), TypeScript (`strict: true`, `isolatedModules: true`), Tailwind CSS v4, ESLint flat config (`typescript-eslint`, `@angular-eslint`, `eslint-plugin-playwright`, `eslint-config-prettier`), Prettier, Vitest, Testing Library (`@testing-library/angular`, `@testing-library/user-event`), and Playwright + `@axe-core/playwright` (`apps/web/e2e/`).
 - **Observability, containers & CI/CD**: Docker Compose (`infra/docker-compose.yml`) with local `.NET Aspire Dashboard` (`http://localhost:18888`), Datadog production OTLP override & dashboards (`infra/docker-compose.datadog.yml`, `infra/datadog/`), and GitHub Actions (`ci.yml`, `pr-guardrails.yml`).
 - **Directory layout & colocation**:
@@ -65,7 +65,7 @@
     - Keep utility functions pure and non-mutating (`[...items].sort(...)`).
 - **C# & .NET discipline**:
     - Enable `<Nullable>enable</Nullable>` and `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>` via `Directory.Build.props`.
-    - Propagate `CancellationToken` through every async boundary, use `System.Text.Json`, and keep endpoints/controllers thin by delegating domain rules to testable services.
+    - Propagate `CancellationToken` through every async boundary, use `System.Text.Json`, and structure HTTP APIs using standard ASP.NET Core Web API controllers (`[ApiController]`, `ControllerBase`, `[Route]`, typed `ActionResult<T>`, `[ProducesResponseType]`) kept thin by delegating domain rules to testable services.
 
 ## Testing & Accessibility Invariants
 

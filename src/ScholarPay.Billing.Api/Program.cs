@@ -4,10 +4,11 @@ using ScholarPay.Shared.Observability;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddScholarPayObservability(ServiceNames.BillingApi);
+builder.Services.AddControllers();
 builder.Services.AddBillingMongo(builder.Configuration);
 
 var app = builder.Build();
 
-app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = ServiceNames.BillingApi }));
+app.MapControllers();
 
 app.Run();
