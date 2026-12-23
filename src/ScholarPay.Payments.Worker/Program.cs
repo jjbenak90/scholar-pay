@@ -1,6 +1,9 @@
 using ScholarPay.Shared;
+using ScholarPay.Shared.Observability;
 
 var builder = Host.CreateApplicationBuilder(args);
+builder.AddScholarPayObservability(ServiceNames.PaymentsWorker);
+
 var host = builder.Build();
 
 var logger = host.Services.GetRequiredService<ILogger<Program>>();
