@@ -2,11 +2,18 @@
 import eslint from '@eslint/js';
 import angular from 'angular-eslint';
 import eslintConfigPrettier from 'eslint-config-prettier';
+import playwright from 'eslint-plugin-playwright';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
 	{
-		ignores: ['dist/**', '.angular/**', 'coverage/**'],
+		ignores: [
+			'dist/**',
+			'.angular/**',
+			'coverage/**',
+			'playwright-report/**',
+			'test-results/**',
+		],
 	},
 	{
 		files: ['**/*.ts'],
@@ -24,6 +31,10 @@ export default tseslint.config(
 				{ prefer: 'type-imports', fixStyle: 'inline-type-imports' },
 			],
 		},
+	},
+	{
+		files: ['e2e/**/*.ts'],
+		extends: [playwright.configs['flat/recommended']],
 	},
 	{
 		files: ['**/*.html'],
