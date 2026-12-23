@@ -4,4 +4,14 @@
 		<!-- ScholarPay is C#-only; allow the 'Shared' namespace segment without VB.NET keyword conflicts (CA1716). -->
 		<NoWarn>$(NoWarn);CA1716</NoWarn>
 	</PropertyGroup>
+
+	<ItemGroup>
+		<FrameworkReference Include="Microsoft.AspNetCore.App" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+		<PackageReference Include="Microsoft.IdentityModel.Tokens" />
+		<PackageReference Include="System.IdentityModel.Tokens.Jwt" />
+	</ItemGroup>
 </Project>
