@@ -3,7 +3,6 @@ using System.Net.Http.Json;
 using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Extensions.Configuration;
 using ScholarPay.Shared;
 using Xunit;
 
@@ -17,13 +16,8 @@ public sealed class BillingApiHealthTests(WebApplicationFactory<Program> factory
 	{
 		using var configuredFactory = factory.WithWebHostBuilder(builder =>
 		{
-			builder.ConfigureAppConfiguration((_, config) =>
-			{
-				config.AddInMemoryCollection(new Dictionary<string, string?>
-				{
-					["Mongo:SkipStartupInitialization"] = "true",
-				});
-			});
+			builder.UseSetting("Mongo:SkipStartupInitialization", "true");
+			builder.UseSetting("Mongo:ConnectionString", "mongodb://127.0.0.1:1");
 		});
 
 		using var client = configuredFactory.CreateClient();

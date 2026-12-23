@@ -37,19 +37,27 @@ public static class BillingMongoServiceCollectionExtensions
 		ArgumentNullException.ThrowIfNull(services);
 		ArgumentNullException.ThrowIfNull(configuration);
 
-		var bound = configuration.GetSection(MongoOptions.SectionName).Get<MongoOptions>() ?? new MongoOptions();
-		var envConnectionString = configuration["MONGO_CONNECTION_STRING"];
-		var resolvedOptions = string.IsNullOrWhiteSpace(envConnectionString)
-			? bound
-			: new MongoOptions
+		services.AddSingleton(sp =>
+		{
+			var liveConfiguration = sp.GetRequiredService<IConfiguration>();
+			var bound = liveConfiguration.GetSection(MongoOptions.SectionName).Get<MongoOptions>() ?? new MongoOptions();
+			var envConnectionString = liveConfiguration["MONGO_CONNECTION_STRING"];
+
+			if (string.IsNullOrWhiteSpace(envConnectionString))
+			{
+				return bound;
+			}
+
+			return new MongoOptions
 			{
 				ConnectionString = envConnectionString,
 				DatabaseName = bound.DatabaseName,
 				SkipStartupInitialization = bound.SkipStartupInitialization,
 			};
+		});
 
-		services.AddSingleton(resolvedOptions);
-		services.AddSingleton<IMongoClient>(_ => new MongoClient(resolvedOptions.ConnectionString));
+		services.AddSingleton<IMongoClient>(sp =>
+			new MongoClient(sp.GetRequiredService<MongoOptions>().ConnectionString));
 		services.AddSingleton<BillingMongoContext>();
 		services.AddSingleton<BillingDemoSeeder>();
 		services.AddHostedService<BillingMongoStartupService>();
