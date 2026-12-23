@@ -1,0 +1,43 @@
+name: PR Guardrails
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  conventional-title:
+    name: Verify Conventional Commit PR Title
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check PR title format
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if ! printf '%s' "$PR_TITLE" | grep -Eq '^(feat|fix|chore|docs|test|refactor|perf|build|ci|style|revert)(\([a-z0-9._-]+\))?!?: .+'; then
+            echo "::error::PR title must follow Conventional Commits (e.g. 'feat(billing): enforce idempotency key'). Got: $PR_TITLE"
+            exit 1
+          fi
+
+  engineering-invariants:
+    name: Verify AI Guardrails & Regulated-Payments Hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify repository guardrails remain intact
+        run: |
+          test -f AGENTS.md
+          test -f .github/copilot-instructions.md
+          test -f tests/ScholarPay.ArchTests/ArchitectureBoundaryTests.cs
+
+      - name: Check for live secret patterns in tracked source files
+        run: |
+          if grep -rnE '(sk_live_[0-9a-zA-Z]{16,}|DD_API_KEY=[0-9a-f]{32})' src/ apps/web/src/ infra/; then
+            echo "::error::Potential live secret detected in repository source."
+            exit 1
+          fi
