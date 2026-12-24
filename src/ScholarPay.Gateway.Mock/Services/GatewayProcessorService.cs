@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
@@ -33,14 +34,17 @@ public sealed class GatewayProcessorService(
 	ChaosConfigStore chaosStore,
 	IHttpClientFactory httpClientFactory,
 	GatewayWebhookOptions webhookOptions,
-	ILogger<GatewayProcessorService> logger)
+	ILogger<GatewayProcessorService> logger) : IAsyncDisposable
 {
 	public const string WebhookClientName = "ReconciliationWebhook";
 	private const string AuthorizedStatus = "Authorized";
 	private const string SettledStatus = "Settled";
 	private const int ShortIdLength = 8;
+	private static readonly TimeSpan ShutdownDrainTimeout = TimeSpan.FromSeconds(5);
 
 	private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
+	private readonly ConcurrentDictionary<long, Task> _pendingWebhookTasks = new();
+	private long _nextWebhookTaskId;
 
 	public async Task<GatewayChargeResult> ProcessChargeAsync(
 		GatewayChargeRequest request,
@@ -92,7 +96,7 @@ public sealed class GatewayProcessorService(
 
 		if (plan.EmitSettlementWebhook)
 		{
-			_ = EmitSettlementWebhooksInBackgroundAsync(request, transactionId, plan);
+			TrackWebhookDelivery(request, transactionId, plan);
 		}
 		else
 		{
@@ -100,6 +104,56 @@ public sealed class GatewayProcessorService(
 		}
 
 		return new GatewayChargeResult(GatewayChargeOutcomeStatus.Authorized, response);
+	}
+
+	public async Task WaitForPendingWebhooksAsync(CancellationToken cancellationToken = default)
+	{
+		var snapshot = _pendingWebhookTasks.Values.ToArray();
+		if (snapshot.Length == 0)
+		{
+			return;
+		}
+
+		await Task.WhenAll(snapshot).WaitAsync(cancellationToken);
+	}
+
+	public async ValueTask DisposeAsync()
+	{
+		using var cts = new CancellationTokenSource(ShutdownDrainTimeout);
+		try
+		{
+			await WaitForPendingWebhooksAsync(cts.Token);
+		}
+		catch (OperationCanceledException)
+		{
+			// Best-effort drain during host shutdown.
+		}
+	}
+
+	private void TrackWebhookDelivery(
+		GatewayChargeRequest request,
+		string primaryTransactionId,
+		GatewaySimulationPlan plan)
+	{
+		var taskId = Interlocked.Increment(ref _nextWebhookTaskId);
+		var deliveryTask = EmitSettlementWebhooksTrackedAsync(taskId, request, primaryTransactionId, plan);
+		_pendingWebhookTasks[taskId] = deliveryTask;
+	}
+
+	private async Task EmitSettlementWebhooksTrackedAsync(
+		long taskId,
+		GatewayChargeRequest request,
+		string primaryTransactionId,
+		GatewaySimulationPlan plan)
+	{
+		try
+		{
+			await EmitSettlementWebhooksInBackgroundAsync(request, primaryTransactionId, plan);
+		}
+		finally
+		{
+			_pendingWebhookTasks.TryRemove(taskId, out _);
+		}
 	}
 
 	private async Task EmitSettlementWebhooksInBackgroundAsync(

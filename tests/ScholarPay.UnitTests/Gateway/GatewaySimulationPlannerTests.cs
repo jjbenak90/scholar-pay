@@ -5,81 +5,85 @@ using Xunit;
 
 namespace ScholarPay.UnitTests.Gateway;
 
+[Trait("Category", "Unit")]
 public sealed class GatewaySimulationPlannerTests
 {
 	private const long SampleAmountCents = 84_450;
 
-	[Fact]
-	public void CreatePlan_DefaultChaosSettings_EmitsSingleExactSettlementWebhook()
+	public static TheoryData<string, long, ChaosSettings, int, bool, int, bool, int, long> SimulationPlanCases() =>
+		new()
+		{
+			// Default happy path at min & max roll bounds
+			{ "default-roll-0", SampleAmountCents, new ChaosSettings(), 0, false, 0, true, 1, SampleAmountCents },
+			{ "default-roll-99", SampleAmountCents, new ChaosSettings(), 99, false, 0, true, 1, SampleAmountCents },
+
+			// Failure rate boundaries (strictly < failureRate fails; >= succeeds)
+			{ "rate-50-roll-49-fails", SampleAmountCents, new ChaosSettings { GatewayFailureRatePercent = 50, GatewayLatencyMs = 300 }, 49, true, 300, false, 0, SampleAmountCents },
+			{ "rate-50-roll-50-succeeds", SampleAmountCents, new ChaosSettings { GatewayFailureRatePercent = 50, GatewayLatencyMs = 300 }, 50, false, 300, true, 1, SampleAmountCents },
+			{ "rate-100-roll-99-fails", SampleAmountCents, new ChaosSettings { GatewayFailureRatePercent = 100 }, 99, true, 0, false, 0, SampleAmountCents },
+
+			// Drop settlement (takes precedence over duplicate webhook)
+			{ "drop-settlement-only", SampleAmountCents, new ChaosSettings { DropSettlementWebhook = true }, 10, false, 0, false, 0, SampleAmountCents },
+			{ "drop-overrides-duplicate", SampleAmountCents, new ChaosSettings { DropSettlementWebhook = true, InjectDuplicateWebhook = true }, 10, false, 0, false, 0, SampleAmountCents },
+
+			// Duplicate settlement webhook
+			{ "duplicate-webhook", SampleAmountCents, new ChaosSettings { InjectDuplicateWebhook = true }, 10, false, 0, true, 2, SampleAmountCents },
+
+			// Positive, negative, and minimum-1-cent clamped drift
+			{ "positive-drift", SampleAmountCents, new ChaosSettings { AmountDriftCents = 500 }, 0, false, 0, true, 1, SampleAmountCents + 500 },
+			{ "negative-drift", SampleAmountCents, new ChaosSettings { AmountDriftCents = -250 }, 0, false, 0, true, 1, SampleAmountCents - 250 },
+			{ "extreme-negative-drift-clamped-to-1", 100, new ChaosSettings { AmountDriftCents = -500 }, 0, false, 0, true, 1, 1 },
+			{ "min-amount-huge-negative-drift-clamped", 1, new ChaosSettings { AmountDriftCents = -100_000 }, 0, false, 0, true, 1, 1 },
+		};
+
+	[Theory]
+	[MemberData(nameof(SimulationPlanCases))]
+	public void CreatePlan_ExhaustiveChaosCombinations_ProducesExactPlan(
+		string scenarioName,
+		long authorizedAmountCents,
+		ChaosSettings settings,
+		int roll,
+		bool expectedFail503,
+		int expectedDelayMs,
+		bool expectedEmitWebhook,
+		int expectedWebhookCount,
+		long expectedSettledCents)
 	{
-		var plan = GatewaySimulationPlanner.CreatePlan(
-			SampleAmountCents,
+		var plan = GatewaySimulationPlanner.CreatePlan(authorizedAmountCents, settings, roll);
+
+		plan.ShouldFailWith503.Should().Be(expectedFail503, scenarioName);
+		plan.DelayMs.Should().Be(expectedDelayMs, scenarioName);
+		plan.EmitSettlementWebhook.Should().Be(expectedEmitWebhook, scenarioName);
+		plan.SettlementWebhookCount.Should().Be(expectedWebhookCount, scenarioName);
+		plan.SettledAmountCents.Should().Be(expectedSettledCents, scenarioName);
+	}
+
+	[Theory]
+	[InlineData(0L, 0, typeof(ArgumentOutOfRangeException))]
+	[InlineData(-1L, 0, typeof(ArgumentOutOfRangeException))]
+	[InlineData(long.MinValue, 0, typeof(ArgumentOutOfRangeException))]
+	[InlineData(10_000L, -1, typeof(ArgumentOutOfRangeException))]
+	[InlineData(10_000L, 100, typeof(ArgumentOutOfRangeException))]
+	[InlineData(10_000L, int.MaxValue, typeof(ArgumentOutOfRangeException))]
+	public void CreatePlan_InvalidAmountOrRoll_ThrowsArgumentOutOfRangeException(
+		long authorizedAmountCents,
+		int roll,
+		Type expectedExceptionType)
+	{
+		var action = () => GatewaySimulationPlanner.CreatePlan(
+			authorizedAmountCents,
 			new ChaosSettings(),
-			randomRoll0To99: 0);
+			roll);
 
-		plan.ShouldFailWith503.Should().BeFalse();
-		plan.DelayMs.Should().Be(0);
-		plan.EmitSettlementWebhook.Should().BeTrue();
-		plan.SettlementWebhookCount.Should().Be(1);
-		plan.SettledAmountCents.Should().Be(SampleAmountCents);
+		action.Should().Throw<ArgumentException>()
+			.Where(ex => ex.GetType() == expectedExceptionType);
 	}
 
 	[Fact]
-	public void CreatePlan_FailureRateBoundary_FailsBelowThresholdAndSucceedsAtOrAbove()
+	public void CreatePlan_NullSettings_ThrowsArgumentNullException()
 	{
-		var settings = new ChaosSettings { GatewayFailureRatePercent = 50, GatewayLatencyMs = 300 };
+		var action = () => GatewaySimulationPlanner.CreatePlan(SampleAmountCents, null!, 0);
 
-		var failingPlan = GatewaySimulationPlanner.CreatePlan(SampleAmountCents, settings, randomRoll0To99: 49);
-		var succeedingPlan = GatewaySimulationPlanner.CreatePlan(SampleAmountCents, settings, randomRoll0To99: 50);
-
-		failingPlan.ShouldFailWith503.Should().BeTrue();
-		failingPlan.EmitSettlementWebhook.Should().BeFalse();
-		failingPlan.SettlementWebhookCount.Should().Be(0);
-		failingPlan.DelayMs.Should().Be(300);
-
-		succeedingPlan.ShouldFailWith503.Should().BeFalse();
-		succeedingPlan.EmitSettlementWebhook.Should().BeTrue();
-		succeedingPlan.SettlementWebhookCount.Should().Be(1);
-	}
-
-	[Fact]
-	public void CreatePlan_DropSettlementEnabled_AuthorizesWithoutEmittingWebhook()
-	{
-		var settings = new ChaosSettings { DropSettlementWebhook = true };
-
-		var plan = GatewaySimulationPlanner.CreatePlan(SampleAmountCents, settings, randomRoll0To99: 10);
-
-		plan.ShouldFailWith503.Should().BeFalse();
-		plan.EmitSettlementWebhook.Should().BeFalse();
-		plan.SettlementWebhookCount.Should().Be(0);
-	}
-
-	[Fact]
-	public void CreatePlan_DuplicateWebhookEnabled_SchedulesTwoSettlementWebhooks()
-	{
-		var settings = new ChaosSettings { InjectDuplicateWebhook = true };
-
-		var plan = GatewaySimulationPlanner.CreatePlan(SampleAmountCents, settings, randomRoll0To99: 10);
-
-		plan.ShouldFailWith503.Should().BeFalse();
-		plan.EmitSettlementWebhook.Should().BeTrue();
-		plan.SettlementWebhookCount.Should().Be(2);
-	}
-
-	[Fact]
-	public void CreatePlan_AmountDriftConfigured_AppliesDriftAndClampsToMinimumOneCent()
-	{
-		var minusDrift = GatewaySimulationPlanner.CreatePlan(
-			SampleAmountCents,
-			new ChaosSettings { AmountDriftCents = -250 },
-			randomRoll0To99: 0);
-
-		var extremeNegativeDrift = GatewaySimulationPlanner.CreatePlan(
-			100,
-			new ChaosSettings { AmountDriftCents = -500 },
-			randomRoll0To99: 0);
-
-		minusDrift.SettledAmountCents.Should().Be(SampleAmountCents - 250);
-		extremeNegativeDrift.SettledAmountCents.Should().Be(1);
+		action.Should().Throw<ArgumentNullException>();
 	}
 }

@@ -33,7 +33,8 @@ public static class ChaosValidator
 				$"GatewayLatencyMs must be between {ChaosBounds.MinLatencyMs} and {ChaosBounds.MaxLatencyMs}.");
 		}
 
-		if (Math.Abs(settings.AmountDriftCents) > MaxAbsAmountDriftCents)
+		if (settings.AmountDriftCents < -MaxAbsAmountDriftCents
+			|| settings.AmountDriftCents > MaxAbsAmountDriftCents)
 		{
 			return ChaosValidationResult.Failure(
 				$"AmountDriftCents must be between -{MaxAbsAmountDriftCents} and {MaxAbsAmountDriftCents}.");
