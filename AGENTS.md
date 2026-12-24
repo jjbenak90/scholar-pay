@@ -71,6 +71,7 @@
 
 - **Backend testing**:
     - Every new domain rule, security check, or bug fix requires a unit test in `tests/ScholarPay.UnitTests/`.
+    - Prefer xUnit `[Theory]` (`[InlineData]` / `[MemberData]`) over single-case `[Fact]` tests: every newly created test should execute against an exhaustive dataset covering the happy path, non-happy path, and edge cases (reserve `[Fact]` strictly for truly parameterless single-invariant or full-lifecycle scenarios).
     - Architectural boundary rules live in `tests/ScholarPay.ArchTests/` and must stay green.
     - Persistence, idempotency index, transactional outbox, and broker contracts are verified with real MongoDB/RabbitMQ containers in `tests/ScholarPay.IntegrationTests/`.
 - **Frontend testing (Vitest, Testing Library & Playwright)**:
@@ -92,7 +93,7 @@
     - **Never** create large, unfocused commits or dump multiple subsystems/features into the working tree at once.
     - Verify the build, formatter, linter, and relevant tests pass cleanly for every commit before moving on.
 - **Manual test plan on every commit**: Always provide a comprehensive manual test plan alongside every change set / commit covering affected API/worker/UI flows, keyboard navigation, screen-reader (Narrator/NVDA) behavior, observability/logs, and browser console checks as applicable.
-- **Conventional Commit message with body on every commit**: Always provide a ready-to-use Conventional Commit message (`type(scope): concise summary`) with a multi-paragraph or bulleted body for every commit.
+- **Conventional Commit message with body on every commit**: Always provide a ready-to-use, plain-text Conventional Commit message (`type(scope): concise summary`) that **always includes a multi-paragraph or bulleted body** (never a header-only commit message, and without PowerShell/shell `git` commands) for every commit.
 
 ## Windows PowerShell 5.1 & Verification Commands
 
