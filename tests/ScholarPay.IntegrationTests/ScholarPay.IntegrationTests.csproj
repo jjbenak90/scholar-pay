@@ -20,4 +20,10 @@
 		<ProjectReference Include="..\..\src\ScholarPay.Billing.Api\ScholarPay.Billing.Api.csproj" />
 		<ProjectReference Include="..\..\src\ScholarPay.Gateway.Mock\ScholarPay.Gateway.Mock.csproj" Aliases="GatewayMockApp" />
 	</ItemGroup>
+
+	<ItemGroup>
+		<Content Include="Golden\*.json">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</Content>
+	</ItemGroup>
 </Project>

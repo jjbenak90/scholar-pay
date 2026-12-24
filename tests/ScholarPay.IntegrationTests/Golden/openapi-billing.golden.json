@@ -1,0 +1,82 @@
+{
+	"/api/auth/demo-token": {
+		"post": [
+			"200",
+			"400"
+		]
+	},
+	"/api/autopay/run": {
+		"post": [
+			"200"
+		]
+	},
+	"/api/enrollments": {
+		"get": [
+			"200"
+		]
+	},
+	"/api/enrollments/{enrollmentId}/autopay": {
+		"patch": [
+			"200",
+			"400",
+			"403",
+			"404"
+		]
+	},
+	"/api/institutions": {
+		"get": [
+			"200"
+		]
+	},
+	"/api/payment-methods": {
+		"get": [
+			"200"
+		],
+		"post": [
+			"201",
+			"400",
+			"409"
+		]
+	},
+	"/api/payments": {
+		"get": [
+			"200"
+		],
+		"post": [
+			"200",
+			"202",
+			"400",
+			"403",
+			"404",
+			"409"
+		]
+	},
+	"/api/payments/{paymentId}": {
+		"get": [
+			"200",
+			"403",
+			"404"
+		]
+	},
+	"/api/plans": {
+		"get": [
+			"200"
+		],
+		"post": [
+			"201",
+			"400",
+			"404"
+		]
+	},
+	"/health": {
+		"get": [
+			"200"
+		]
+	},
+	"/health/ready": {
+		"get": [
+			"200",
+			"503"
+		]
+	}
+}

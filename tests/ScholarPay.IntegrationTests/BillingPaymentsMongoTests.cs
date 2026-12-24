@@ -2,44 +2,31 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using FluentAssertions;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using MongoDB.Driver;
 using ScholarPay.Billing.Api.Domain;
 using ScholarPay.Billing.Api.Infrastructure;
 using ScholarPay.Billing.Api.Models;
+using ScholarPay.IntegrationTests.Infrastructure;
 using ScholarPay.Shared.Contracts;
 using ScholarPay.Shared.Security;
-using Testcontainers.MongoDb;
 using Xunit;
 
 namespace ScholarPay.IntegrationTests;
 
-public sealed class BillingPaymentsMongoTests : IAsyncLifetime
+[Trait("Category", "Integration")]
+[Collection(ScholarPayMongoFixture.CollectionName)]
+public sealed class BillingPaymentsMongoTests(ScholarPayMongoFixture mongoFixture) : IAsyncLifetime
 {
-	private readonly MongoDbContainer _mongoContainer = new MongoDbBuilder("mongo:7.0")
-		.WithReplicaSet()
-		.Build();
-
 	private WebApplicationFactory<Program>? _factory;
 	private HttpClient? _client;
 
-	public async Task InitializeAsync()
+	public Task InitializeAsync()
 	{
-		await _mongoContainer.StartAsync();
-
-		var databaseName = $"scholarpay_it_{Guid.NewGuid():N}";
-		_factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
-		{
-			builder.UseSetting("Mongo:ConnectionString", _mongoContainer.GetConnectionString());
-			builder.UseSetting("Mongo:DatabaseName", databaseName);
-			builder.UseSetting("Mongo:SkipStartupInitialization", "false");
-			builder.UseSetting("Messaging:UseInMemoryTransport", "true");
-			builder.UseSetting("Messaging:SkipOutboxPublisher", "true");
-		});
-
+		_factory = mongoFixture.CreateIsolatedBillingFactory();
 		_client = _factory.CreateClient();
+		return Task.CompletedTask;
 	}
 
 	public async Task DisposeAsync()
@@ -50,8 +37,6 @@ public sealed class BillingPaymentsMongoTests : IAsyncLifetime
 		{
 			await _factory.DisposeAsync();
 		}
-
-		await _mongoContainer.DisposeAsync();
 	}
 
 	[Fact]
@@ -98,6 +83,8 @@ public sealed class BillingPaymentsMongoTests : IAsyncLifetime
 		var installment = enrollment.Installments.Single(i => i.InstallmentNumber == 1);
 		installment.Status.Should().Be(InstallmentStatuses.Processing);
 		installment.PaymentId.Should().Be(body.Payment.Id);
+
+		await LedgerConservationAsserter.AssertConservedAsync(mongoContext);
 	}
 
 	[Fact]
@@ -130,6 +117,8 @@ public sealed class BillingPaymentsMongoTests : IAsyncLifetime
 		var paymentCount = await mongoContext.Payments
 			.CountDocumentsAsync(p => p.IdempotencyKey == idempotencyKey);
 		paymentCount.Should().Be(1);
+
+		await LedgerConservationAsserter.AssertConservedAsync(mongoContext);
 	}
 
 	[Fact]
