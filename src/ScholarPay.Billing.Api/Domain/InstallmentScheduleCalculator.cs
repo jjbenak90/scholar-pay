@@ -28,6 +28,14 @@ public static class InstallmentScheduleCalculator
 				$"Installment count must be between {MinInstallmentCount} and {MaxInstallmentCount}.");
 		}
 
+		if (totalAmountCents < installmentCount)
+		{
+			throw new ArgumentOutOfRangeException(
+				nameof(totalAmountCents),
+				totalAmountCents,
+				"Total amount in cents must be at least the installment count so every installment is at least 1 cent.");
+		}
+
 		var baseAmountCents = totalAmountCents / installmentCount;
 		var remainderCents = totalAmountCents % installmentCount;
 		var installments = new List<Installment>(installmentCount);
@@ -35,8 +43,8 @@ public static class InstallmentScheduleCalculator
 		for (var index = 0; index < installmentCount; index++)
 		{
 			var installmentNumber = index + FirstInstallmentNumber;
-			var amountCents = index == 0
-				? baseAmountCents + remainderCents
+			var amountCents = index < remainderCents
+				? baseAmountCents + 1
 				: baseAmountCents;
 			var dueDateUtc = firstDueDateUtc.AddMonths(index);
 			var status = ResolveInitialStatus(dueDateUtc, asOfUtc);

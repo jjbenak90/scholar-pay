@@ -19,13 +19,16 @@ public static class IdempotencyRequestHasher
 
 		var canonical = string.Join(
 			'|',
-			enrollmentId.Trim(),
-			installmentNumber.ToString(CultureInfo.InvariantCulture),
-			amountCents.ToString(CultureInfo.InvariantCulture),
-			currency.Trim().ToUpperInvariant(),
-			paymentMethodToken.Trim());
+			Frame(enrollmentId.Trim()),
+			Frame(installmentNumber.ToString(CultureInfo.InvariantCulture)),
+			Frame(amountCents.ToString(CultureInfo.InvariantCulture)),
+			Frame(currency.Trim().ToUpperInvariant()),
+			Frame(paymentMethodToken.Trim()));
 
 		var hashBytes = SHA256.HashData(Encoding.UTF8.GetBytes(canonical));
 		return Convert.ToHexStringLower(hashBytes);
 	}
+
+	private static string Frame(string value) =>
+		$"{value.Length.ToString(CultureInfo.InvariantCulture)}:{value}";
 }

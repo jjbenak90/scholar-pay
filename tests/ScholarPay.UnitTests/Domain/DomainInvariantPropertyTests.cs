@@ -60,6 +60,8 @@ public sealed class DomainInvariantPropertyTests
 			schedule.Should().HaveCount(installmentCount);
 			schedule.Sum(item => item.AmountCents).Should().Be(totalCents);
 			schedule.Should().AllSatisfy(item => item.AmountCents.Should().BeGreaterThan(0));
+			(schedule.Max(item => item.AmountCents) - schedule.Min(item => item.AmountCents))
+				.Should().BeLessThanOrEqualTo(1);
 
 			for (var index = 0; index < schedule.Count; index++)
 			{
@@ -152,6 +154,14 @@ public sealed class DomainInvariantPropertyTests
 				amountCents,
 				currency,
 				token + "9").Should().NotBe(canonicalHash);
+
+			// Embedded pipe delimiter must never collide with adjacent numeric fields.
+			IdempotencyRequestHasher.ComputePaymentHash(
+				$"{enrollmentId}|{installmentNumber}",
+				1,
+				amountCents,
+				currency,
+				token).Should().NotBe(canonicalHash);
 
 			seenHashes.Add(canonicalHash).Should().BeTrue("distinct tuples must not collide");
 		}

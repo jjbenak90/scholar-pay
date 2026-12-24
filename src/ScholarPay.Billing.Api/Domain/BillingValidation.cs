@@ -11,6 +11,8 @@ public sealed record DomainValidationResult(bool IsValid, string? ErrorMessage =
 public static class BillingValidation
 {
 	private const int RequiredLast4Length = 4;
+	private const string CardTokenPrefix = "tok_card_";
+	private const string AchTokenPrefix = "tok_ach_";
 
 	public static DomainValidationResult ValidateCreatePlan(
 		string? institutionId,
@@ -46,6 +48,17 @@ public static class BillingValidation
 				$"InstallmentCount must be between {InstallmentScheduleCalculator.MinInstallmentCount} and {InstallmentScheduleCalculator.MaxInstallmentCount}.");
 		}
 
+		if (totalTuitionCents > long.MaxValue - enrollmentFeeCents)
+		{
+			return DomainValidationResult.Failure("Total plan amount exceeds supported integer-cent limits.");
+		}
+
+		if (totalTuitionCents + enrollmentFeeCents < installmentCount)
+		{
+			return DomainValidationResult.Failure(
+				"Total plan amount in cents must be at least InstallmentCount so every installment is at least 1 cent.");
+		}
+
 		return DomainValidationResult.Success();
 	}
 
@@ -71,6 +84,16 @@ public static class BillingValidation
 		{
 			return DomainValidationResult.Failure(
 				"Payment method token must be a safe tokenized reference (tok_card_* or tok_ach_*). Raw card or bank numbers are not permitted.");
+		}
+
+		var requiredPrefix = string.Equals(methodType, PaymentMethodTypes.Card, StringComparison.Ordinal)
+			? CardTokenPrefix
+			: AchTokenPrefix;
+
+		if (!token!.StartsWith(requiredPrefix, StringComparison.Ordinal))
+		{
+			return DomainValidationResult.Failure(
+				$"MethodType '{methodType}' requires a token starting with '{requiredPrefix}'.");
 		}
 
 		if (string.IsNullOrWhiteSpace(last4)
