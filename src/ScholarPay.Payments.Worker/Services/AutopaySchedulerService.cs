@@ -21,13 +21,16 @@ public sealed class AutopaySchedulerService(
 	IHttpClientFactory httpClientFactory,
 	JwtTokenService jwtTokenService,
 	AutopaySchedulerOptions options,
-	ILogger<AutopaySchedulerService> logger) : BackgroundService
+	ILogger<AutopaySchedulerService> logger,
+	TimeProvider? timeProvider = null) : BackgroundService
 {
 	public const string BillingClientName = "BillingAutopayClient";
 	private const string AutopayRunPath = "api/autopay/run";
 	private const string SchedulerUserId = "svc-autopay-worker";
 	private const string SchedulerDisplayName = "Autopay Scheduler";
 	private const string SchedulerEmail = "autopay-worker@scholarpay.internal";
+
+	private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
 	protected override async Task ExecuteAsync(CancellationToken stoppingToken)
 	{
@@ -44,7 +47,7 @@ public sealed class AutopaySchedulerService(
 		{
 			try
 			{
-				await Task.Delay(interval, stoppingToken);
+				await Task.Delay(interval, _timeProvider, stoppingToken);
 				await TriggerAutopayRunAsync(stoppingToken);
 			}
 			catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

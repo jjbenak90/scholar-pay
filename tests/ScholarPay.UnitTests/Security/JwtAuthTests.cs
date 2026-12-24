@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.IdentityModel.Tokens;
 using ScholarPay.Shared.Security;
 using Xunit;
@@ -476,5 +477,42 @@ public sealed class JwtAuthTests
 		await bearerOptions.Events.OnMessageReceived(messageContext);
 
 		messageContext.Token.Should().Be(expectedToken);
+	}
+
+	[Theory]
+	// Valid right after issuance
+	[InlineData(0, true, null)]
+	// Valid 25s past nominal expiry (inside 30s ClockSkew)
+	[InlineData(-3_625, true, null)]
+	// Expired 35s past nominal expiry (outside 30s ClockSkew)
+	[InlineData(-3_635, false, typeof(SecurityTokenExpiredException))]
+	// Issued 85s in future -> nbf is +25s (inside 30s ClockSkew => valid)
+	[InlineData(85, true, null)]
+	// Issued 95s in future -> nbf is +35s (outside 30s ClockSkew => not yet valid)
+	[InlineData(95, false, typeof(SecurityTokenNotYetValidException))]
+	public void ValidateToken_DeterministicFakeTimeClockSkewBoundaries_EnforcesExactExpiryAndNotBefore(
+		int issuedOffsetSecondsFromNow,
+		bool expectedValid,
+		Type? expectedExceptionType)
+	{
+		var options = MakeJwtOptions(tokenLifetimeMinutes: 60);
+		var fakeTime = new FakeTimeProvider(DateTimeOffset.UtcNow.AddSeconds(issuedOffsetSecondsFromNow));
+		var service = new JwtTokenService(options, fakeTime);
+
+		var rawToken = service.IssueToken("fam-001", "Jordan Rivera", "jordan@example.com", Roles.Family);
+		var handler = new JwtSecurityTokenHandler();
+		var parameters = JwtTokenService.CreateTokenValidationParameters(options);
+
+		var action = () => handler.ValidateToken(rawToken, parameters, out _);
+
+		if (expectedValid)
+		{
+			action.Should().NotThrow();
+		}
+		else
+		{
+			action.Should().Throw<SecurityTokenException>()
+				.Where(ex => expectedExceptionType!.IsAssignableFrom(ex.GetType()));
+		}
 	}
 }

@@ -38,8 +38,9 @@ public sealed class JwtTokenService
 {
 	private readonly JwtOptions _options;
 	private readonly SymmetricSecurityKey _signingKey;
+	private readonly TimeProvider _timeProvider;
 
-	public JwtTokenService(JwtOptions options)
+	public JwtTokenService(JwtOptions options, TimeProvider? timeProvider = null)
 	{
 		ArgumentNullException.ThrowIfNull(options);
 		ArgumentException.ThrowIfNullOrWhiteSpace(options.Issuer);
@@ -63,6 +64,7 @@ public sealed class JwtTokenService
 
 		_options = options;
 		_signingKey = new SymmetricSecurityKey(keyBytes);
+		_timeProvider = timeProvider ?? TimeProvider.System;
 	}
 
 	public string IssueToken(string userId, string displayName, string email, string role)
@@ -79,7 +81,7 @@ public sealed class JwtTokenService
 		}
 
 		var credentials = new SigningCredentials(_signingKey, SecurityAlgorithms.HmacSha256);
-		var nowUtc = DateTime.UtcNow;
+		var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
 
 		Claim[] claims =
 		[
