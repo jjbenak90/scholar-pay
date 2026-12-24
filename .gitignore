@@ -7,6 +7,8 @@ obj/
 .vs/
 TestResults/
 coverage/
+coverage.json
+coverage*.xml
 *.trx
 
 # Node / Angular / Vitest / Playwright

@@ -32,14 +32,72 @@ jobs:
       - name: Build solution (warnings as errors)
         run: dotnet build src/ScholarPay.slnx -c Release --no-restore --warnaserror
 
-      - name: Run Unit Tests
-        run: dotnet test tests/ScholarPay.UnitTests/ScholarPay.UnitTests.csproj -c Release --no-build
+      - name: Run Unit Tests (with Coverage Gate & TRX)
+        run: |
+          dotnet test tests/ScholarPay.UnitTests/ScholarPay.UnitTests.csproj -c Release --no-build \
+            --results-directory TestResults \
+            --logger "trx;LogFileName=unit-tests.trx" \
+            /p:CollectCoverage=true \
+            /p:CoverletOutputFormat="json%2ccobertura" \
+            /p:CoverletOutput="../../TestResults/unit-coverage" \
+            /p:Include="[ScholarPay.*]*" \
+            /p:Threshold=25 \
+            /p:ThresholdType=line \
+            /p:ThresholdStat=total
 
       - name: Run Architecture Boundary Tests (NetArchTest)
-        run: dotnet test tests/ScholarPay.ArchTests/ScholarPay.ArchTests.csproj -c Release --no-build
+        run: |
+          dotnet test tests/ScholarPay.ArchTests/ScholarPay.ArchTests.csproj -c Release --no-build \
+            --results-directory TestResults \
+            --logger "trx;LogFileName=arch-tests.trx"
 
-      - name: Run Integration Tests
-        run: dotnet test tests/ScholarPay.IntegrationTests/ScholarPay.IntegrationTests.csproj -c Release --no-build
+      - name: Run Integration Tests (Merged Coverage & TRX)
+        run: |
+          dotnet test tests/ScholarPay.IntegrationTests/ScholarPay.IntegrationTests.csproj -c Release --no-build \
+            --results-directory TestResults \
+            --logger "trx;LogFileName=integration-tests.trx" \
+            /p:CollectCoverage=true \
+            /p:MergeWith="../../TestResults/unit-coverage.json" \
+            /p:CoverletOutputFormat=cobertura \
+            /p:CoverletOutput="../../TestResults/merged-coverage.cobertura.xml" \
+            /p:Include="[ScholarPay.*]*" \
+            /p:Threshold=45 \
+            /p:ThresholdType=line \
+            /p:ThresholdStat=total
+
+      - name: Publish Backend Coverage Summary
+        if: always()
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import os, xml.etree.ElementTree as ET
+          path = "TestResults/merged-coverage.cobertura.xml"
+          if not os.path.exists(path):
+              path = "TestResults/unit-coverage.cobertura.xml"
+          if not os.path.exists(path):
+              print("## Backend Coverage\n\nNo coverage report generated.")
+              raise SystemExit(0)
+          root = ET.parse(path).getroot()
+          line_rate = float(root.attrib.get("line-rate", 0)) * 100
+          branch_rate = float(root.attrib.get("branch-rate", 0)) * 100
+          print("## Backend Code Coverage Summary\n")
+          print(f"- **Total Line Coverage:** {line_rate:.2f}%")
+          print(f"- **Total Branch Coverage:** {branch_rate:.2f}%\n")
+          print("| Assembly | Line % | Branch % |")
+          print("| :--- | ---: | ---: |")
+          for pkg in root.findall("./packages/package"):
+              name = pkg.attrib.get("name", "unknown")
+              lr = float(pkg.attrib.get("line-rate", 0)) * 100
+              br = float(pkg.attrib.get("branch-rate", 0)) * 100
+              print(f"| `{name}` | {lr:.2f}% | {br:.2f}% |")
+          PY
+
+      - name: Upload Backend Test & Coverage Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-and-coverage
+          path: TestResults/
+          if-no-files-found: ignore
 
       - name: Audit NuGet packages for known vulnerabilities
         run: dotnet list src/ScholarPay.slnx package --vulnerable --include-transitive
@@ -64,6 +122,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Audit production npm dependencies
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Format, lint, typecheck, and Vitest unit tests
         run: npm run check
 
@@ -75,6 +136,16 @@ jobs:
 
       - name: Run Playwright E2E and axe-core WCAG 2.2 AA suite
         run: npm run test:e2e
+
+      - name: Upload Playwright Failure Diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-failure-diagnostics
+          path: |
+            apps/web/playwright-report/
+            apps/web/test-results/
+          if-no-files-found: ignore
 
   infra:
     name: Infrastructure (Docker Compose Validation)
