@@ -79,6 +79,7 @@ public sealed class BillingMongoContext
 			new CreateIndexModel<OutboxMessage>(
 				Builders<OutboxMessage>.IndexKeys
 					.Ascending(m => m.PublishedAtUtc)
+					.Ascending(m => m.DeadLetteredAtUtc)
 					.Ascending(m => m.CreatedAtUtc),
 				new CreateIndexOptions { Name = "ix_outbox_unpublished" }),
 			cancellationToken: cancellationToken);

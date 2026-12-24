@@ -110,7 +110,10 @@ public sealed record OutboxMessage(
 	string TraceId,
 	DateTimeOffset CreatedAtUtc,
 	DateTimeOffset? PublishedAtUtc = null,
-	int PublishAttempts = 0)
+	int PublishAttempts = 0,
+	DateTimeOffset? DeadLetteredAtUtc = null,
+	string? LastError = null)
 {
+	public const int MaxPublishAttempts = 5;
 	public static string PaymentRequestedEventType => nameof(PaymentRequested);
 }

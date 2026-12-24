@@ -1,6 +1,7 @@
 using MassTransit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using ScholarPay.Billing.Api.Consumers;
 
 namespace ScholarPay.Billing.Api.Infrastructure;
@@ -75,10 +76,67 @@ public static class BillingMessagingExtensions
 				.Configure(hostOptions => hostOptions.WaitUntilStarted = true);
 		}
 
+		WrapMassTransitHostedServiceWithSingleFlightStop(services);
 		services.AddHostedService<OutboxPublisherService>();
 		return services;
 	}
 
+	private static void WrapMassTransitHostedServiceWithSingleFlightStop(IServiceCollection services)
+	{
+		var hostedDescriptors = services
+			.Where(d => d.ServiceType == typeof(IHostedService)
+				&& d.ImplementationType == typeof(MassTransitHostedService))
+			.ToArray();
+
+		if (hostedDescriptors.Length == 0)
+		{
+			return;
+		}
+
+		foreach (var descriptor in hostedDescriptors)
+		{
+			services.Remove(descriptor);
+		}
+
+		services.AddSingleton<MassTransitHostedService>();
+		services.AddSingleton<IHostedService>(sp =>
+			new SingleFlightMassTransitHostedService(sp.GetRequiredService<MassTransitHostedService>()));
+	}
+
 	private static string ResolveSetting(string? envOverride, string fallback) =>
 		string.IsNullOrWhiteSpace(envOverride) ? fallback : envOverride.Trim();
+
+	// Guards against MassTransitHostedService's non-atomic StopAsync flag (MassTransit #5175)
+	// when WebApplicationFactory.DisposeAsync and HostApplicationLifetime trigger concurrent stops.
+	private sealed class SingleFlightMassTransitHostedService(MassTransitHostedService inner)
+		: IHostedService, IAsyncDisposable
+	{
+		private readonly Lock _stopLock = new();
+		private Task? _stopTask;
+
+		public Task StartAsync(CancellationToken cancellationToken) =>
+			inner.StartAsync(cancellationToken);
+
+		public Task StopAsync(CancellationToken cancellationToken)
+		{
+			lock (_stopLock)
+			{
+				_stopTask ??= inner.StopAsync(cancellationToken);
+				return _stopTask;
+			}
+		}
+
+		public async ValueTask DisposeAsync()
+		{
+			Task stopTask;
+			lock (_stopLock)
+			{
+				_stopTask ??= inner.StopAsync(CancellationToken.None);
+				stopTask = _stopTask;
+			}
+
+			await stopTask.ConfigureAwait(false);
+			await inner.DisposeAsync().ConfigureAwait(false);
+		}
+	}
 }

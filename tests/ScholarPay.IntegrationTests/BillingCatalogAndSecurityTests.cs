@@ -415,7 +415,11 @@ public sealed class BillingCatalogAndSecurityTests(ScholarPayMongoFixture mongoF
 		await AssertQueryUsesIndexScanAsync(
 			freshMongo.Database,
 			BillingCollectionNames.OutboxMessages,
-			new BsonDocument("PublishedAtUtc", BsonNull.Value),
+			new BsonDocument
+			{
+				["PublishedAtUtc"] = BsonNull.Value,
+				["DeadLetteredAtUtc"] = BsonNull.Value,
+			},
 			new BsonDocument("CreatedAtUtc", 1));
 
 		await AssertQueryUsesIndexScanAsync(

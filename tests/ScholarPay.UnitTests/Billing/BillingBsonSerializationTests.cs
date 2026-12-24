@@ -164,6 +164,20 @@ public sealed class BillingBsonSerializationTests
 					PublishedAtUtc: FixedUtc.AddSeconds(5),
 					PublishAttempts: 2)
 			},
+			{
+				"OutboxMessage_DeadLetteredPoisonPill",
+				typeof(OutboxMessage),
+				new OutboxMessage(
+					Id: "OUT-003",
+					EventType: OutboxMessage.PaymentRequestedEventType,
+					PayloadJson: "{corrupted",
+					TraceId: "trace-003",
+					CreatedAtUtc: FixedUtc,
+					PublishedAtUtc: null,
+					PublishAttempts: OutboxMessage.MaxPublishAttempts,
+					DeadLetteredAtUtc: FixedUtc.AddMinutes(1),
+					LastError: "Malformed JSON payload")
+			},
 		};
 
 	[Theory]
