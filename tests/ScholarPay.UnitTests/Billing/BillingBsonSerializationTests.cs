@@ -132,6 +132,7 @@ public sealed class BillingBsonSerializationTests
 				typeof(IdempotencyRecord),
 				new IdempotencyRecord(
 					Id: "IDEM-001",
+					PayerId: "fam-001",
 					IdempotencyKey: "idem-001",
 					RequestHash: new string('a', 64),
 					PaymentId: "PAY-001",

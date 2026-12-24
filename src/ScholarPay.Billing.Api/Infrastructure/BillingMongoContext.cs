@@ -62,13 +62,16 @@ public sealed class BillingMongoContext
 		await IdempotencyRecords.Indexes.CreateManyAsync(
 			[
 				new CreateIndexModel<IdempotencyRecord>(
-					Builders<IdempotencyRecord>.IndexKeys.Ascending(r => r.IdempotencyKey),
-					new CreateIndexOptions { Name = "ux_idempotency_key", Unique = true }),
+					Builders<IdempotencyRecord>.IndexKeys
+						.Ascending(r => r.PayerId)
+						.Ascending(r => r.IdempotencyKey),
+					new CreateIndexOptions { Name = "ux_idempotency_payer_key", Unique = true }),
 				new CreateIndexModel<IdempotencyRecord>(
 					Builders<IdempotencyRecord>.IndexKeys
+						.Ascending(r => r.PayerId)
 						.Ascending(r => r.IdempotencyKey)
 						.Ascending(r => r.RequestHash),
-					new CreateIndexOptions { Name = "ux_idempotency_key_hash", Unique = true }),
+					new CreateIndexOptions { Name = "ux_idempotency_payer_key_hash", Unique = true }),
 			],
 			cancellationToken);
 

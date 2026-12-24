@@ -41,9 +41,20 @@ public sealed class PaymentSubmissionService(
 {
 	private const int DuplicateKeyMongoErrorCode = 11000;
 	private const int IllegalTransactionOperationMongoErrorCode = 20;
+	private const int WriteConflictMongoErrorCode = 112;
+	private const int MaxTransactionConflictRetries = 12;
+	private const int ConflictRetryMinDelayMs = 10;
+	private const int ConflictRetryMaxDelayMs = 40;
 	private const int AcceptedStatusCode = StatusCodes.Status202Accepted;
 	private const int ShortIdLength = 8;
 	private const int Last4Length = 4;
+
+	private static readonly string[] PayableInstallmentStatuses =
+	[
+		InstallmentStatuses.Due,
+		InstallmentStatuses.Upcoming,
+		InstallmentStatuses.Failed,
+	];
 
 	private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
 
@@ -110,6 +121,7 @@ public sealed class PaymentSubmissionService(
 				ErrorMessage: $"Installment #{command.InstallmentNumber} was not found for enrollment '{enrollmentId}'.");
 		}
 
+		var payerId = enrollment.PayerId;
 		var requestHash = IdempotencyRequestHasher.ComputePaymentHash(
 			enrollment.Id,
 			installment.InstallmentNumber,
@@ -117,7 +129,7 @@ public sealed class PaymentSubmissionService(
 			enrollment.Currency,
 			paymentMethodToken);
 
-		var existingRecord = await FindExistingIdempotencyRecordAsync(idempotencyKey, cancellationToken);
+		var existingRecord = await FindExistingIdempotencyRecordAsync(payerId, idempotencyKey, cancellationToken);
 		if (existingRecord is not null)
 		{
 			return ResolveExistingIdempotencyRecord(existingRecord, requestHash);
@@ -130,7 +142,7 @@ public sealed class PaymentSubmissionService(
 				ErrorMessage: $"Installment #{installment.InstallmentNumber} is currently '{installment.Status}' and cannot be paid.");
 		}
 
-		var last4 = await ResolvePaymentMethodLast4Async(enrollment.PayerId, paymentMethodToken, cancellationToken);
+		var last4 = await ResolvePaymentMethodLast4Async(payerId, paymentMethodToken, cancellationToken);
 		var nowUtc = DateTimeOffset.UtcNow;
 		var traceId = Activity.Current?.TraceId.ToString() ?? Guid.NewGuid().ToString("N");
 		var paymentId = $"{IdPrefixes.Payment}{Guid.NewGuid().ToString("N")[..ShortIdLength].ToUpperInvariant()}";
@@ -140,7 +152,7 @@ public sealed class PaymentSubmissionService(
 			EnrollmentId: enrollment.Id,
 			InstallmentNumber: installment.InstallmentNumber,
 			InstitutionId: enrollment.InstitutionId,
-			PayerId: enrollment.PayerId,
+			PayerId: payerId,
 			AmountCents: installment.AmountCents,
 			Currency: enrollment.Currency,
 			PaymentMethodToken: paymentMethodToken,
@@ -168,6 +180,7 @@ public sealed class PaymentSubmissionService(
 
 		var idempotencyRecord = new IdempotencyRecord(
 			Id: $"IDEM-{Guid.NewGuid().ToString("N")[..ShortIdLength].ToUpperInvariant()}",
+			PayerId: payerId,
 			IdempotencyKey: idempotencyKey,
 			RequestHash: requestHash,
 			PaymentId: payment.Id,
@@ -182,25 +195,46 @@ public sealed class PaymentSubmissionService(
 			TraceId: traceId,
 			CreatedAtUtc: nowUtc);
 
-		try
+		for (var attempt = 1; ; attempt++)
 		{
-			await PersistAtomicallyWithOutboxAsync(
-				idempotencyRecord,
-				payment,
-				outboxMessage,
-				enrollment.Id,
-				installment.InstallmentNumber,
-				cancellationToken);
-		}
-		catch (MongoWriteException ex) when (ex.WriteError?.Code == DuplicateKeyMongoErrorCode)
-		{
-			var concurrentWinner = await FindExistingIdempotencyRecordAsync(idempotencyKey, cancellationToken);
-			if (concurrentWinner is not null)
+			try
 			{
-				return ResolveExistingIdempotencyRecord(concurrentWinner, requestHash);
+				await PersistAtomicallyWithOutboxAsync(
+					idempotencyRecord,
+					payment,
+					outboxMessage,
+					enrollment.Id,
+					installment.InstallmentNumber,
+					cancellationToken);
+				break;
 			}
+			catch (InstallmentNoLongerPayableException)
+			{
+				return new PaymentSubmissionResult(
+					PaymentSubmissionStatus.InstallmentNotPayable,
+					ErrorMessage: $"Installment #{installment.InstallmentNumber} is no longer payable.");
+			}
+			catch (MongoWriteException ex) when (ex.WriteError?.Code == DuplicateKeyMongoErrorCode)
+			{
+				var concurrentWinner = await FindExistingIdempotencyRecordAsync(payerId, idempotencyKey, cancellationToken);
+				if (concurrentWinner is not null)
+				{
+					return ResolveExistingIdempotencyRecord(concurrentWinner, requestHash);
+				}
 
-			throw;
+				throw;
+			}
+			catch (MongoException ex) when (IsTransientTransactionConflict(ex) && attempt < MaxTransactionConflictRetries)
+			{
+				var concurrentWinner = await FindExistingIdempotencyRecordAsync(payerId, idempotencyKey, cancellationToken);
+				if (concurrentWinner is not null)
+				{
+					return ResolveExistingIdempotencyRecord(concurrentWinner, requestHash);
+				}
+
+				var retryDelayMs = Random.Shared.Next(ConflictRetryMinDelayMs, ConflictRetryMaxDelayMs + 1);
+				await Task.Delay(retryDelayMs, cancellationToken);
+			}
 		}
 
 		metrics.RecordPaymentAttempted(enrollment.InstitutionId, command.IsReplay);
@@ -282,6 +316,23 @@ public sealed class PaymentSubmissionService(
 			session,
 			idempotencyRecord,
 			cancellationToken: cancellationToken);
+
+		var enrollmentFilter = BuildPayableInstallmentFilter(enrollmentId, installmentNumber);
+		var enrollmentUpdate = Builders<StudentEnrollment>.Update
+			.Set("Installments.$.Status", InstallmentStatuses.Processing)
+			.Set("Installments.$.PaymentId", payment.Id);
+
+		var updateResult = await mongoContext.Enrollments.UpdateOneAsync(
+			session,
+			enrollmentFilter,
+			enrollmentUpdate,
+			cancellationToken: cancellationToken);
+
+		if (updateResult.ModifiedCount != 1)
+		{
+			throw new InstallmentNoLongerPayableException();
+		}
+
 		await mongoContext.Payments.InsertOneAsync(
 			session,
 			payment,
@@ -289,22 +340,6 @@ public sealed class PaymentSubmissionService(
 		await mongoContext.OutboxMessages.InsertOneAsync(
 			session,
 			outboxMessage,
-			cancellationToken: cancellationToken);
-
-		var enrollmentFilter = Builders<StudentEnrollment>.Filter.And(
-			Builders<StudentEnrollment>.Filter.Eq(e => e.Id, enrollmentId),
-			Builders<StudentEnrollment>.Filter.ElemMatch(
-				e => e.Installments,
-				i => i.InstallmentNumber == installmentNumber));
-
-		var enrollmentUpdate = Builders<StudentEnrollment>.Update
-			.Set("Installments.$.Status", InstallmentStatuses.Processing)
-			.Set("Installments.$.PaymentId", payment.Id);
-
-		await mongoContext.Enrollments.UpdateOneAsync(
-			session,
-			enrollmentFilter,
-			enrollmentUpdate,
 			cancellationToken: cancellationToken);
 	}
 
@@ -316,6 +351,21 @@ public sealed class PaymentSubmissionService(
 		int installmentNumber,
 		CancellationToken cancellationToken)
 	{
+		var enrollmentFilter = BuildPayableInstallmentFilter(enrollmentId, installmentNumber);
+		var enrollmentUpdate = Builders<StudentEnrollment>.Update
+			.Set("Installments.$.Status", InstallmentStatuses.Processing)
+			.Set("Installments.$.PaymentId", payment.Id);
+
+		var updateResult = await mongoContext.Enrollments.UpdateOneAsync(
+			enrollmentFilter,
+			enrollmentUpdate,
+			cancellationToken: cancellationToken);
+
+		if (updateResult.ModifiedCount != 1)
+		{
+			throw new InstallmentNoLongerPayableException();
+		}
+
 		await mongoContext.IdempotencyRecords.InsertOneAsync(
 			idempotencyRecord,
 			cancellationToken: cancellationToken);
@@ -325,28 +375,24 @@ public sealed class PaymentSubmissionService(
 		await mongoContext.OutboxMessages.InsertOneAsync(
 			outboxMessage,
 			cancellationToken: cancellationToken);
+	}
 
-		var enrollmentFilter = Builders<StudentEnrollment>.Filter.And(
+	private static FilterDefinition<StudentEnrollment> BuildPayableInstallmentFilter(
+		string enrollmentId,
+		int installmentNumber) =>
+		Builders<StudentEnrollment>.Filter.And(
 			Builders<StudentEnrollment>.Filter.Eq(e => e.Id, enrollmentId),
 			Builders<StudentEnrollment>.Filter.ElemMatch(
 				e => e.Installments,
-				i => i.InstallmentNumber == installmentNumber));
-
-		var enrollmentUpdate = Builders<StudentEnrollment>.Update
-			.Set("Installments.$.Status", InstallmentStatuses.Processing)
-			.Set("Installments.$.PaymentId", payment.Id);
-
-		await mongoContext.Enrollments.UpdateOneAsync(
-			enrollmentFilter,
-			enrollmentUpdate,
-			cancellationToken: cancellationToken);
-	}
+				i => i.InstallmentNumber == installmentNumber
+					&& PayableInstallmentStatuses.Contains(i.Status)));
 
 	private Task<IdempotencyRecord?> FindExistingIdempotencyRecordAsync(
+		string payerId,
 		string idempotencyKey,
 		CancellationToken cancellationToken) =>
 		mongoContext.IdempotencyRecords
-			.Find(r => r.IdempotencyKey == idempotencyKey)
+			.Find(r => r.PayerId == payerId && r.IdempotencyKey == idempotencyKey)
 			.FirstOrDefaultAsync(cancellationToken)!;
 
 	private PaymentSubmissionResult ResolveExistingIdempotencyRecord(
@@ -396,6 +442,14 @@ public sealed class PaymentSubmissionService(
 		exception is NotSupportedException
 		|| (exception is MongoCommandException mongoCommandException
 			&& mongoCommandException.Code == IllegalTransactionOperationMongoErrorCode);
+
+	private static bool IsTransientTransactionConflict(MongoException exception) =>
+		exception.HasErrorLabel("TransientTransactionError")
+		|| exception.HasErrorLabel("UnknownTransactionCommitResult")
+		|| (exception is MongoCommandException mongoCommandException
+			&& mongoCommandException.Code == WriteConflictMongoErrorCode);
+
+	private sealed class InstallmentNoLongerPayableException : Exception;
 }
 
 internal static partial class PaymentSubmissionLog

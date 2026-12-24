@@ -388,7 +388,7 @@ public sealed class BillingCatalogAndSecurityTests(ScholarPayMongoFixture mongoF
 
 		// 2) Verify exact named indexes exist across all critical collections.
 		var idempotencyIndexes = await GetIndexNamesAsync(freshMongo.IdempotencyRecords);
-		idempotencyIndexes.Should().Contain(["ux_idempotency_key", "ux_idempotency_key_hash"]);
+		idempotencyIndexes.Should().Contain(["ux_idempotency_payer_key", "ux_idempotency_payer_key_hash"]);
 
 		var outboxIndexes = await GetIndexNamesAsync(freshMongo.OutboxMessages);
 		outboxIndexes.Should().Contain("ix_outbox_unpublished");
@@ -406,7 +406,11 @@ public sealed class BillingCatalogAndSecurityTests(ScholarPayMongoFixture mongoF
 		await AssertQueryUsesIndexScanAsync(
 			freshMongo.Database,
 			BillingCollectionNames.IdempotencyRecords,
-			new BsonDocument("IdempotencyKey", "lookup-key"));
+			new BsonDocument
+			{
+				["PayerId"] = BillingDemoSeeder.DemoPayerId,
+				["IdempotencyKey"] = "lookup-key",
+			});
 
 		await AssertQueryUsesIndexScanAsync(
 			freshMongo.Database,

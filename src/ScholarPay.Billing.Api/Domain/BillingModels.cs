@@ -95,6 +95,7 @@ public sealed record PaymentRecord(
 
 public sealed record IdempotencyRecord(
 	string Id,
+	string PayerId,
 	string IdempotencyKey,
 	string RequestHash,
 	string PaymentId,
