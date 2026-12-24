@@ -1,0 +1,104 @@
+{
+	"PaymentRequested": {
+		"paymentId": "PAY-GOLDEN01",
+		"enrollmentId": "ENR-001",
+		"installmentNumber": 1,
+		"institutionId": "INST-K12-LINCOLN",
+		"payerId": "fam-001",
+		"amountCents": 84450,
+		"currency": "USD",
+		"paymentMethodToken": "tok_card_demo4242",
+		"paymentMethodLast4": "4242",
+		"idempotencyKey": "idem-golden-01",
+		"traceId": "0123456789abcdef0123456789abcdef",
+		"requestedAtUtc": "2026-12-23T18:30:00+00:00",
+		"isReplay": false
+	},
+	"PaymentSucceeded": {
+		"paymentId": "PAY-GOLDEN01",
+		"enrollmentId": "ENR-001",
+		"installmentNumber": 1,
+		"institutionId": "INST-K12-LINCOLN",
+		"amountCents": 84450,
+		"currency": "USD",
+		"gatewayTransactionId": "GW-GOLDEN01",
+		"traceId": "0123456789abcdef0123456789abcdef",
+		"processedAtUtc": "2026-12-23T18:30:00+00:00"
+	},
+	"PaymentFailed": {
+		"paymentId": "PAY-GOLDEN01",
+		"enrollmentId": "ENR-001",
+		"installmentNumber": 1,
+		"institutionId": "INST-K12-LINCOLN",
+		"amountCents": 84450,
+		"currency": "USD",
+		"errorCode": "GATEWAY_503",
+		"errorMessage": "Simulated gateway outage",
+		"movedToDlq": true,
+		"traceId": "0123456789abcdef0123456789abcdef",
+		"failedAtUtc": "2026-12-23T18:30:00+00:00"
+	},
+	"PaymentReplayRequested": {
+		"paymentId": "PAY-GOLDEN01",
+		"exceptionId": "EXC-GOLDEN01",
+		"requestedBy": "adm-001",
+		"reasonCode": "GATEWAY_RECOVERED",
+		"traceId": "0123456789abcdef0123456789abcdef",
+		"requestedAtUtc": "2026-12-23T18:30:00+00:00"
+	},
+	"SettlementReceived": {
+		"webhookId": "WHK-GOLDEN01",
+		"gatewayTransactionId": "GW-GOLDEN01",
+		"paymentId": "PAY-GOLDEN01",
+		"institutionId": "INST-K12-LINCOLN",
+		"settledAmountCents": 84450,
+		"currency": "USD",
+		"status": "Settled",
+		"settledAtUtc": "2026-12-23T18:30:00+00:00"
+	},
+	"ReconciliationExceptionRaised": {
+		"exceptionId": "EXC-GOLDEN01",
+		"exceptionType": "AMOUNT_MISMATCH",
+		"paymentId": "PAY-GOLDEN01",
+		"institutionId": "INST-K12-LINCOLN",
+		"traceId": "0123456789abcdef0123456789abcdef",
+		"raisedAtUtc": "2026-12-23T18:30:00+00:00"
+	},
+	"GatewayChargeRequest": {
+		"paymentId": "PAY-GOLDEN01",
+		"enrollmentId": "ENR-001",
+		"installmentNumber": 1,
+		"institutionId": "INST-K12-LINCOLN",
+		"amountCents": 84450,
+		"currency": "USD",
+		"paymentMethodToken": "tok_card_demo4242",
+		"idempotencyKey": "idem-golden-01"
+	},
+	"GatewayChargeResponse": {
+		"gatewayTransactionId": "GW-GOLDEN01",
+		"paymentId": "PAY-GOLDEN01",
+		"authorizedAmountCents": 84450,
+		"status": "Authorized",
+		"authorizedAtUtc": "2026-12-23T18:30:00+00:00"
+	},
+	"GatewaySettlementWebhook": {
+		"webhookId": "WHK-GOLDEN01",
+		"gatewayTransactionId": "GW-GOLDEN01",
+		"paymentId": "PAY-GOLDEN01",
+		"institutionId": "INST-K12-LINCOLN",
+		"settledAmountCents": 84200,
+		"currency": "USD",
+		"status": "Settled",
+		"settledAtUtc": "2026-12-23T18:30:00+00:00",
+		"processorNotes": "Chaos-injected drift"
+	},
+	"ChaosSettings": {
+		"gatewayFailureRatePercent": 25,
+		"gatewayLatencyMs": 400,
+		"injectDuplicateWebhook": true,
+		"dropSettlementWebhook": false,
+		"amountDriftCents": -250,
+		"updatedAtUtc": "2026-12-23T18:30:00+00:00",
+		"updatedBy": "adm-001"
+	}
+}
