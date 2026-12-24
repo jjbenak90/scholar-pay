@@ -1,9 +1,11 @@
 using ScholarPay.Gateway.Mock.Services;
 using ScholarPay.Shared;
 using ScholarPay.Shared.Observability;
+using ScholarPay.Shared.Security;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddScholarPayObservability(ServiceNames.GatewayMock);
+builder.Services.AddScholarPayApiHardening();
 builder.Services.AddControllers();
 
 builder.Services.AddSingleton(sp =>
@@ -29,6 +31,7 @@ builder.Services.AddSingleton<GatewayProcessorService>();
 
 var app = builder.Build();
 
+app.UseScholarPayApiHardening();
 app.MapControllers();
 
 app.Run();

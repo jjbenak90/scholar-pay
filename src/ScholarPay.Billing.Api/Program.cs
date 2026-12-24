@@ -10,6 +10,7 @@ const string DefaultFrontendOrigin = "http://localhost:4200";
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddScholarPayObservability(ServiceNames.BillingApi);
+builder.Services.AddScholarPayApiHardening();
 builder.Services.AddControllers();
 builder.Services.AddSignalR();
 builder.Services.AddOpenApi();
@@ -33,6 +34,7 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
+app.UseScholarPayApiHardening();
 app.UseCors(FrontendCorsPolicy);
 app.UseAuthentication();
 app.UseAuthorization();
