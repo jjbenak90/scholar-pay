@@ -42,6 +42,11 @@ public static partial class PiiRedactor
 		}
 
 		var trimmed = token.Trim();
+		if (RawPanPattern.IsMatch(trimmed))
+		{
+			return RedactedPlaceholder;
+		}
+
 		if (trimmed.Length <= MinVisibleTokenLength)
 		{
 			return MaskedTokenFallback;
@@ -79,6 +84,6 @@ public static partial class PiiRedactor
 	[GeneratedRegex(@"(?<!\d)(?:\d[ -]*?){13,19}(?!\d)", RegexOptions.Compiled)]
 	private static partial Regex RawPanRegex();
 
-	[GeneratedRegex(@"^tok_(card|ach)_[a-zA-Z0-9]{6,32}$", RegexOptions.Compiled)]
+	[GeneratedRegex(@"\Atok_(card|ach)_[a-zA-Z0-9]{6,32}\z", RegexOptions.Compiled)]
 	private static partial Regex ValidTokenRegex();
 }

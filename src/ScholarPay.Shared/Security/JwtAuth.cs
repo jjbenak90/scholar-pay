@@ -115,6 +115,7 @@ public sealed class JwtTokenService
 			ValidAudience = options.Audience,
 			ValidateIssuerSigningKey = true,
 			IssuerSigningKey = new SymmetricSecurityKey(keyBytes),
+			ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
 			ValidateLifetime = true,
 			ClockSkew = TimeSpan.FromSeconds(JwtOptions.ClockSkewSeconds),
 			RoleClaimType = ClaimTypes.Role,
@@ -125,7 +126,7 @@ public sealed class JwtTokenService
 
 public static class AuthExtensions
 {
-	private const string SignalRHubPathPrefix = "/hubs/";
+	private const string SignalRHubPathPrefix = "/hubs";
 	private const string SignalRAccessTokenQueryKey = "access_token";
 
 	public static IServiceCollection AddScholarPayAuth(

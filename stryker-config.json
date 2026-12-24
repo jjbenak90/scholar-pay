@@ -19,8 +19,8 @@
 		],
 		"thresholds": {
 			"high": 90,
-			"low": 80,
-			"break": 55
+			"low": 85,
+			"break": 85
 		},
 		"coverage-analysis": "perTest",
 		"concurrency": 4
