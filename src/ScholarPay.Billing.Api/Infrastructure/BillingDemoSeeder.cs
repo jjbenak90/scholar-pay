@@ -37,6 +37,7 @@ public sealed class BillingDemoSeeder(
 	private const long HigherEdEnrollmentFeeCents = 3_500;
 	private const int HigherEdInstallmentCount = 4;
 
+	private const int DuplicateKeyMongoErrorCode = 11000;
 	private const int FirstDueDaysOffset = -5;
 
 	public static BillingSeedSnapshot BuildSeedData(DateTimeOffset asOfUtc)
@@ -163,16 +164,34 @@ public sealed class BillingDemoSeeder(
 		}
 
 		var snapshot = BuildSeedData(DateTimeOffset.UtcNow);
+		var unorderedOptions = new InsertManyOptions { IsOrdered = false };
 
-		await mongoContext.Institutions.InsertManyAsync(snapshot.Institutions, cancellationToken: cancellationToken);
-		await mongoContext.PaymentPlans.InsertManyAsync(snapshot.PaymentPlans, cancellationToken: cancellationToken);
-		await mongoContext.PaymentMethods.InsertManyAsync(snapshot.PaymentMethods, cancellationToken: cancellationToken);
-		await mongoContext.Enrollments.InsertManyAsync(snapshot.Enrollments, cancellationToken: cancellationToken);
+		try
+		{
+			await mongoContext.Institutions.InsertManyAsync(snapshot.Institutions, unorderedOptions, cancellationToken);
+			await mongoContext.PaymentPlans.InsertManyAsync(snapshot.PaymentPlans, unorderedOptions, cancellationToken);
+			await mongoContext.PaymentMethods.InsertManyAsync(snapshot.PaymentMethods, unorderedOptions, cancellationToken);
+			await mongoContext.Enrollments.InsertManyAsync(snapshot.Enrollments, unorderedOptions, cancellationToken);
 
-		BillingInfraLog.DemoDataSeeded(
-			logger,
-			snapshot.Institutions.Count,
-			snapshot.PaymentPlans.Count,
-			snapshot.Enrollments.Count);
+			BillingInfraLog.DemoDataSeeded(
+				logger,
+				snapshot.Institutions.Count,
+				snapshot.PaymentPlans.Count,
+				snapshot.Enrollments.Count);
+		}
+		catch (MongoBulkWriteException ex) when (ex.WriteErrors.All(e => e.Code == DuplicateKeyMongoErrorCode))
+		{
+			var currentCount = await mongoContext.Institutions.CountDocumentsAsync(
+				FilterDefinition<Institution>.Empty,
+				cancellationToken: cancellationToken);
+			BillingInfraLog.DemoDataAlreadySeeded(logger, currentCount);
+		}
+		catch (MongoWriteException ex) when (ex.WriteError?.Code == DuplicateKeyMongoErrorCode)
+		{
+			var currentCount = await mongoContext.Institutions.CountDocumentsAsync(
+				FilterDefinition<Institution>.Empty,
+				cancellationToken: cancellationToken);
+			BillingInfraLog.DemoDataAlreadySeeded(logger, currentCount);
+		}
 	}
 }

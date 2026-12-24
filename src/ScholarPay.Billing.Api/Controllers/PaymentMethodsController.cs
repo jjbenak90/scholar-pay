@@ -63,14 +63,6 @@ public sealed class PaymentMethodsController(BillingMongoContext mongoContext) :
 			IsDefault: request.IsDefault,
 			AddedAtUtc: DateTimeOffset.UtcNow);
 
-		if (method.IsDefault)
-		{
-			await mongoContext.PaymentMethods.UpdateManyAsync(
-				m => m.PayerId == payerId && m.IsDefault,
-				Builders<TokenizedPaymentMethod>.Update.Set(m => m.IsDefault, false),
-				cancellationToken: cancellationToken);
-		}
-
 		try
 		{
 			await mongoContext.PaymentMethods.InsertOneAsync(method, cancellationToken: cancellationToken);
@@ -78,6 +70,14 @@ public sealed class PaymentMethodsController(BillingMongoContext mongoContext) :
 		catch (MongoWriteException ex) when (ex.WriteError?.Code == DuplicateKeyMongoErrorCode)
 		{
 			return Conflict(new { error = "This tokenized payment method is already saved for the payer." });
+		}
+
+		if (method.IsDefault)
+		{
+			await mongoContext.PaymentMethods.UpdateManyAsync(
+				m => m.PayerId == payerId && m.Id != method.Id && m.IsDefault,
+				Builders<TokenizedPaymentMethod>.Update.Set(m => m.IsDefault, false),
+				cancellationToken: cancellationToken);
 		}
 
 		return Created($"/api/payment-methods/{method.Id}", method);

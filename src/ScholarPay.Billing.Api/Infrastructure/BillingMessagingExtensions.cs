@@ -69,6 +69,12 @@ public static class BillingMessagingExtensions
 			}
 		});
 
+		if (options.UseInMemoryTransport)
+		{
+			services.AddOptions<MassTransitHostOptions>()
+				.Configure(hostOptions => hostOptions.WaitUntilStarted = true);
+		}
+
 		services.AddHostedService<OutboxPublisherService>();
 		return services;
 	}

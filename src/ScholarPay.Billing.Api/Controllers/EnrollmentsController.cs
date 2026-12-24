@@ -60,9 +60,19 @@ public sealed class EnrollmentsController(BillingMongoContext mongoContext) : Co
 			return Forbid();
 		}
 
-		var resolvedToken = string.IsNullOrWhiteSpace(request.DefaultPaymentMethodToken)
-			? enrollment.DefaultPaymentMethodToken
+		var incomingToken = string.IsNullOrWhiteSpace(request.DefaultPaymentMethodToken)
+			? null
 			: request.DefaultPaymentMethodToken.Trim();
+
+		if (incomingToken is not null && !PiiRedactor.IsSafePaymentToken(incomingToken))
+		{
+			return BadRequest(new
+			{
+				error = "DefaultPaymentMethodToken must be a valid tokenized reference (tok_card_* or tok_ach_*). Raw card or bank numbers are not permitted.",
+			});
+		}
+
+		var resolvedToken = incomingToken ?? enrollment.DefaultPaymentMethodToken;
 
 		if (request.AutopayEnabled && !PiiRedactor.IsSafePaymentToken(resolvedToken))
 		{
@@ -70,6 +80,18 @@ public sealed class EnrollmentsController(BillingMongoContext mongoContext) : Co
 			{
 				error = "Enabling Autopay requires a valid tokenized payment method (tok_card_* or tok_ach_*).",
 			});
+		}
+
+		if (!string.IsNullOrWhiteSpace(resolvedToken))
+		{
+			var ownedByAnotherPayer = await mongoContext.PaymentMethods
+				.Find(m => m.Token == resolvedToken && m.PayerId != enrollment.PayerId)
+				.AnyAsync(cancellationToken);
+
+			if (ownedByAnotherPayer)
+			{
+				return Forbid();
+			}
 		}
 
 		var update = Builders<StudentEnrollment>.Update

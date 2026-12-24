@@ -89,6 +89,17 @@ public sealed class PaymentSubmissionService(
 				ErrorMessage: "You do not have permission to submit a payment for this enrollment.");
 		}
 
+		var tokenOwnedByAnotherPayer = await mongoContext.PaymentMethods
+			.Find(m => m.Token == paymentMethodToken && m.PayerId != enrollment.PayerId)
+			.AnyAsync(cancellationToken);
+
+		if (tokenOwnedByAnotherPayer)
+		{
+			return new PaymentSubmissionResult(
+				PaymentSubmissionStatus.Forbidden,
+				ErrorMessage: "You do not have permission to use this payment method.");
+		}
+
 		var installment = enrollment.Installments
 			.FirstOrDefault(i => i.InstallmentNumber == command.InstallmentNumber);
 
