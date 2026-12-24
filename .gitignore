@@ -6,6 +6,7 @@ obj/
 *.cache
 .vs/
 TestResults/
+StrykerOutput/
 coverage/
 coverage.json
 coverage*.xml
