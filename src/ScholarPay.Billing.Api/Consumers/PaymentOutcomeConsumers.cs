@@ -87,7 +87,7 @@ public sealed class PaymentFailedConsumer(
 		var cancellationToken = context.CancellationToken;
 
 		var payment = await mongoContext.Payments.FindOneAndUpdateAsync(
-			p => p.Id == message.PaymentId,
+			p => p.Id == message.PaymentId && p.Status != PaymentStatuses.Settled,
 			Builders<PaymentRecord>.Update
 				.Set(p => p.Status, PaymentStatuses.Failed)
 				.Set(p => p.ErrorCode, message.ErrorCode)
@@ -96,11 +96,25 @@ public sealed class PaymentFailedConsumer(
 			new FindOneAndUpdateOptions<PaymentRecord> { ReturnDocument = ReturnDocument.After },
 			cancellationToken);
 
+		if (payment is null)
+		{
+			var alreadySettled = await mongoContext.Payments
+				.Find(p => p.Id == message.PaymentId && p.Status == PaymentStatuses.Settled)
+				.AnyAsync(cancellationToken);
+
+			if (alreadySettled)
+			{
+				PaymentOutcomeLog.PaymentFailureIgnoredAlreadySettled(logger, message.PaymentId, message.ErrorCode);
+				return;
+			}
+		}
+
 		var enrollmentFilter = Builders<StudentEnrollment>.Filter.And(
 			Builders<StudentEnrollment>.Filter.Eq(e => e.Id, message.EnrollmentId),
 			Builders<StudentEnrollment>.Filter.ElemMatch(
 				e => e.Installments,
-				i => i.InstallmentNumber == message.InstallmentNumber));
+				i => i.InstallmentNumber == message.InstallmentNumber
+					&& i.Status != InstallmentStatuses.Paid));
 
 		await mongoContext.Enrollments.UpdateOneAsync(
 			enrollmentFilter,
@@ -128,6 +142,7 @@ public sealed class PaymentReplayRequestedConsumer(
 	ILogger<PaymentReplayRequestedConsumer> logger) : IConsumer<PaymentReplayRequested>
 {
 	private const int ShortIdLength = 8;
+	private const int IllegalTransactionOperationMongoErrorCode = 20;
 	private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
 
 	public async Task Consume(ConsumeContext<PaymentReplayRequested> context)
@@ -142,6 +157,12 @@ public sealed class PaymentReplayRequestedConsumer(
 		if (payment is null)
 		{
 			PaymentOutcomeLog.ReplayPaymentNotFound(logger, message.PaymentId, message.ExceptionId);
+			return;
+		}
+
+		if (string.Equals(payment.Status, PaymentStatuses.Settled, StringComparison.Ordinal))
+		{
+			PaymentOutcomeLog.ReplayIgnoredAlreadySettled(logger, payment.Id, message.ExceptionId);
 			return;
 		}
 
@@ -168,16 +189,12 @@ public sealed class PaymentReplayRequestedConsumer(
 			TraceId: message.TraceId,
 			CreatedAtUtc: nowUtc);
 
-		await mongoContext.Payments.UpdateOneAsync(
-			p => p.Id == payment.Id,
-			Builders<PaymentRecord>.Update
-				.Set(p => p.Status, PaymentStatuses.Pending)
-				.Set(p => p.ErrorCode, null)
-				.Set(p => p.ErrorMessage, null)
-				.Set(p => p.UpdatedAtUtc, nowUtc),
-			cancellationToken: cancellationToken);
-
-		await mongoContext.OutboxMessages.InsertOneAsync(outboxMessage, cancellationToken: cancellationToken);
+		var replayed = await PersistReplayAtomicallyAsync(payment, outboxMessage, nowUtc, cancellationToken);
+		if (!replayed)
+		{
+			PaymentOutcomeLog.ReplayIgnoredAlreadySettled(logger, payment.Id, message.ExceptionId);
+			return;
+		}
 
 		var update = new PaymentStatusUpdate(
 			PaymentId: payment.Id,
@@ -189,6 +206,134 @@ public sealed class PaymentReplayRequestedConsumer(
 		await PaymentSucceededConsumer.BroadcastUpdateAsync(hubContext, payment.PayerId, update);
 		PaymentOutcomeLog.PaymentReplayQueued(logger, payment.Id, message.ExceptionId, message.ReasonCode);
 	}
+
+	private async Task<bool> PersistReplayAtomicallyAsync(
+		PaymentRecord payment,
+		OutboxMessage outboxMessage,
+		DateTimeOffset nowUtc,
+		CancellationToken cancellationToken)
+	{
+		using var session = await mongoContext.Client.StartSessionAsync(cancellationToken: cancellationToken);
+		try
+		{
+			session.StartTransaction();
+			var applied = await WriteReplayBundleAsync(session, payment, outboxMessage, nowUtc, cancellationToken);
+			if (!applied)
+			{
+				await session.AbortTransactionAsync(cancellationToken);
+				return false;
+			}
+
+			await session.CommitTransactionAsync(cancellationToken);
+			return true;
+		}
+		catch (Exception ex) when (IsTransactionsUnsupported(ex))
+		{
+			if (session.IsInTransaction)
+			{
+				await session.AbortTransactionAsync(cancellationToken);
+			}
+
+			return await WriteReplayBundleWithoutTransactionAsync(payment, outboxMessage, nowUtc, cancellationToken);
+		}
+		catch
+		{
+			if (session.IsInTransaction)
+			{
+				await session.AbortTransactionAsync(cancellationToken);
+			}
+
+			throw;
+		}
+	}
+
+	private async Task<bool> WriteReplayBundleAsync(
+		IClientSessionHandle session,
+		PaymentRecord payment,
+		OutboxMessage outboxMessage,
+		DateTimeOffset nowUtc,
+		CancellationToken cancellationToken)
+	{
+		var paymentUpdate = await mongoContext.Payments.UpdateOneAsync(
+			session,
+			p => p.Id == payment.Id && p.Status != PaymentStatuses.Settled,
+			Builders<PaymentRecord>.Update
+				.Set(p => p.Status, PaymentStatuses.Pending)
+				.Set(p => p.ErrorCode, null)
+				.Set(p => p.ErrorMessage, null)
+				.Set(p => p.UpdatedAtUtc, nowUtc),
+			cancellationToken: cancellationToken);
+
+		if (paymentUpdate.ModifiedCount != 1)
+		{
+			return false;
+		}
+
+		var enrollmentFilter = Builders<StudentEnrollment>.Filter.And(
+			Builders<StudentEnrollment>.Filter.Eq(e => e.Id, payment.EnrollmentId),
+			Builders<StudentEnrollment>.Filter.ElemMatch(
+				e => e.Installments,
+				i => i.InstallmentNumber == payment.InstallmentNumber
+					&& i.Status != InstallmentStatuses.Paid));
+
+		await mongoContext.Enrollments.UpdateOneAsync(
+			session,
+			enrollmentFilter,
+			Builders<StudentEnrollment>.Update
+				.Set("Installments.$.Status", InstallmentStatuses.Processing)
+				.Set("Installments.$.PaymentId", payment.Id),
+			cancellationToken: cancellationToken);
+
+		await mongoContext.OutboxMessages.InsertOneAsync(
+			session,
+			outboxMessage,
+			cancellationToken: cancellationToken);
+
+		return true;
+	}
+
+	private async Task<bool> WriteReplayBundleWithoutTransactionAsync(
+		PaymentRecord payment,
+		OutboxMessage outboxMessage,
+		DateTimeOffset nowUtc,
+		CancellationToken cancellationToken)
+	{
+		var paymentUpdate = await mongoContext.Payments.UpdateOneAsync(
+			p => p.Id == payment.Id && p.Status != PaymentStatuses.Settled,
+			Builders<PaymentRecord>.Update
+				.Set(p => p.Status, PaymentStatuses.Pending)
+				.Set(p => p.ErrorCode, null)
+				.Set(p => p.ErrorMessage, null)
+				.Set(p => p.UpdatedAtUtc, nowUtc),
+			cancellationToken: cancellationToken);
+
+		if (paymentUpdate.ModifiedCount != 1)
+		{
+			return false;
+		}
+
+		var enrollmentFilter = Builders<StudentEnrollment>.Filter.And(
+			Builders<StudentEnrollment>.Filter.Eq(e => e.Id, payment.EnrollmentId),
+			Builders<StudentEnrollment>.Filter.ElemMatch(
+				e => e.Installments,
+				i => i.InstallmentNumber == payment.InstallmentNumber
+					&& i.Status != InstallmentStatuses.Paid));
+
+		await mongoContext.Enrollments.UpdateOneAsync(
+			enrollmentFilter,
+			Builders<StudentEnrollment>.Update
+				.Set("Installments.$.Status", InstallmentStatuses.Processing)
+				.Set("Installments.$.PaymentId", payment.Id),
+			cancellationToken: cancellationToken);
+
+		await mongoContext.OutboxMessages.InsertOneAsync(outboxMessage, cancellationToken: cancellationToken);
+		return true;
+	}
+
+	private static bool IsTransactionsUnsupported(Exception exception) =>
+		exception is NotSupportedException
+		|| (exception is MongoCommandException mongoCommandException
+			&& mongoCommandException.Code == IllegalTransactionOperationMongoErrorCode);
 }
 
 internal static partial class PaymentOutcomeLog
@@ -205,8 +350,18 @@ internal static partial class PaymentOutcomeLog
 
 	[LoggerMessage(
 		Level = LogLevel.Warning,
+		Message = "Ignored out-of-order PaymentFailed ({ErrorCode}) for already-Settled payment {PaymentId}.")]
+	public static partial void PaymentFailureIgnoredAlreadySettled(ILogger logger, string paymentId, string errorCode);
+
+	[LoggerMessage(
+		Level = LogLevel.Warning,
 		Message = "Replay requested for unknown payment {PaymentId} (exception {ExceptionId}).")]
 	public static partial void ReplayPaymentNotFound(ILogger logger, string paymentId, string exceptionId);
+
+	[LoggerMessage(
+		Level = LogLevel.Warning,
+		Message = "Ignored replay request for already-Settled payment {PaymentId} (exception {ExceptionId}).")]
+	public static partial void ReplayIgnoredAlreadySettled(ILogger logger, string paymentId, string exceptionId);
 
 	[LoggerMessage(
 		Level = LogLevel.Information,
