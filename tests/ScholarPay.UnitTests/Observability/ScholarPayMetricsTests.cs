@@ -23,7 +23,8 @@ public sealed class ScholarPayMetricsTests
 
 		listener.InstrumentPublished = (instrument, meterListener) =>
 		{
-			if (string.Equals(instrument.Meter.Name, ScholarPayMetrics.MeterName, StringComparison.Ordinal))
+			if (meterFactory.Owns(instrument.Meter)
+				&& string.Equals(instrument.Meter.Name, ScholarPayMetrics.MeterName, StringComparison.Ordinal))
 			{
 				meterListener.EnableMeasurementEvents(instrument);
 			}
@@ -89,6 +90,7 @@ public sealed class ScholarPayMetricsTests
 	private sealed class TestMeterFactory : IMeterFactory
 	{
 		private readonly List<Meter> _meters = [];
+		public bool Owns(Meter meter) => _meters.Any(m => ReferenceEquals(m, meter));
 
 		public Meter Create(MeterOptions options)
 		{
