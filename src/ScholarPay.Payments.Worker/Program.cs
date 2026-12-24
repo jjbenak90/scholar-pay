@@ -1,8 +1,10 @@
+using ScholarPay.Payments.Worker.Services;
 using ScholarPay.Shared;
 using ScholarPay.Shared.Observability;
 
 var builder = Host.CreateApplicationBuilder(args);
 builder.AddScholarPayObservability(ServiceNames.PaymentsWorker);
+builder.Services.AddGatewayHttpClient(builder.Configuration);
 
 var host = builder.Build();
 
