@@ -125,7 +125,7 @@ public sealed class ArchitectureBoundaryTests
 	[InlineData(ServiceNames.BillingApi, true)]
 	[InlineData(ServiceNames.GatewayMock, true)]
 	[InlineData(ServiceNames.PaymentsWorker, false)]
-	[InlineData(ServiceNames.ReconciliationApi, false)]
+	[InlineData(ServiceNames.ReconciliationApi, true)]
 	public void DomainTypes_ShouldNotDependOnAspNetCore(string serviceName, bool expectDomainTypesPresent)
 	{
 		var assembly = Assembly.Load(serviceName);
@@ -214,7 +214,7 @@ public sealed class ArchitectureBoundaryTests
 	[InlineData(ServiceNames.BillingApi, true)]
 	[InlineData(ServiceNames.GatewayMock, true)]
 	[InlineData(ServiceNames.PaymentsWorker, false)]
-	[InlineData(ServiceNames.ReconciliationApi, false)]
+	[InlineData(ServiceNames.ReconciliationApi, true)]
 	public void MonetaryMembers_InDomainModelsAndContracts_MustUseIntegerCentsNeverFloatingPoint(
 		string assemblyName,
 		bool expectMonetaryMembersPresent)
