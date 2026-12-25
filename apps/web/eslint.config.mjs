@@ -24,6 +24,8 @@ export default tseslint.config(
 		],
 		processor: angular.processInlineTemplates,
 		rules: {
+			'no-nested-ternary': 'error',
+			'@typescript-eslint/no-explicit-any': 'error',
 			'@angular-eslint/prefer-on-push-component-change-detection':
 				'error',
 			'@typescript-eslint/consistent-type-imports': [

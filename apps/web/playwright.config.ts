@@ -12,15 +12,28 @@ export default defineConfig({
 	fullyParallel: true,
 	forbidOnly: isCi,
 	retries: isCi ? CI_RETRY_COUNT : LOCAL_RETRY_COUNT,
-	reporter: 'list',
+	reporter: isCi ? [['list'], ['html', { open: 'never' }]] : 'list',
 	use: {
 		baseURL: DEV_SERVER_URL,
+		screenshot: 'only-on-failure',
 		trace: 'on-first-retry',
 	},
 	projects: [
 		{
 			name: 'chromium',
 			use: { ...devices['Desktop Chrome'] },
+		},
+		{
+			name: 'firefox',
+			use: { ...devices['Desktop Firefox'] },
+		},
+		{
+			name: 'webkit',
+			use: { ...devices['Desktop Safari'] },
+		},
+		{
+			name: 'mobile-chrome',
+			use: { ...devices['Pixel 7'] },
 		},
 	],
 	webServer: {
