@@ -20,6 +20,32 @@ public sealed class AdminChaosController(
 	private const string ChaosEndpointPath = "api/chaos";
 	private const string ChaosResetEndpointPath = "api/chaos/reset";
 
+	/// <summary>
+	/// Retrieves the live Chaos Simulator configuration by proxying <c>GET /api/chaos</c> on <c>ScholarPay.Gateway.Mock</c>.
+	/// </summary>
+	/// <param name="cancellationToken">
+	/// Cooperative cancellation token propagated to the outbound HTTP call against <c>Gateway.Mock</c>.
+	/// </param>
+	/// <returns>
+	/// The active <see cref="ChaosSettings"/> snapshot currently enforced by <c>Gateway.Mock</c>.
+	/// </returns>
+	/// <response code="200">
+	/// Successfully retrieved the live <see cref="ChaosSettings"/> snapshot from <c>Gateway.Mock</c>.
+	/// </response>
+	/// <response code="401">
+	/// Missing, expired, or invalid bearer JWT.
+	/// </response>
+	/// <response code="403">
+	/// Authenticated caller lacks the <c>Admin</c> role required by the <c>AdminOnly</c> policy.
+	/// </response>
+	/// <response code="502">
+	/// <c>Gateway.Mock</c> is unreachable, returned an HTTP error, or returned an empty JSON body; returned as RFC 7807 <see cref="ProblemDetails"/> with a correlated <c>traceId</c>.
+	/// </response>
+	/// <remarks>
+	/// <para><strong>Authentication:</strong> Requires the <c>AdminOnly</c> policy so only Operations Admins can inspect Chaos settings through the authenticated edge API.</para>
+	/// <para><strong>Idempotency &amp; Side Effects:</strong> Safe, read-only, and idempotent. Performs an outbound HTTP call via the named <see cref="GatewayClientName"/> client without mutating MongoDB or appending an audit entry.</para>
+	/// <para><strong>Rate Limits:</strong> No dedicated per-endpoint rate limiter is configured.</para>
+	/// </remarks>
 	[HttpGet]
 	[ProducesResponseType<ChaosSettings>(StatusCodes.Status200OK)]
 	[ProducesResponseType<ProblemDetails>(StatusCodes.Status502BadGateway)]
@@ -48,6 +74,42 @@ public sealed class AdminChaosController(
 		}
 	}
 
+	/// <summary>
+	/// Updates the live Chaos Simulator settings on <c>ScholarPay.Gateway.Mock</c> and records an immutable audit entry capturing the actor and new chaos parameters.
+	/// </summary>
+	/// <param name="incoming">
+	/// Desired <see cref="ChaosSettings"/> configuration (<c>GatewayFailureRatePercent</c> in <c>0..100</c>, <c>GatewayLatencyMs</c> in <c>0..15000</c>, <c>AmountDriftCents</c> in <c>-100000..100000</c>, and webhook duplication/drop toggles).
+	/// Any caller-supplied <c>UpdatedBy</c> value is overwritten with the authenticated admin's <see cref="ClaimTypes.NameIdentifier"/> (falling back to <c>admin</c>).
+	/// </param>
+	/// <param name="cancellationToken">
+	/// Cooperative cancellation token propagated to the outbound <c>PUT /api/chaos</c> request and the subsequent MongoDB audit append.
+	/// </param>
+	/// <returns>
+	/// The active <see cref="ChaosSettings"/> snapshot echoed back by <c>Gateway.Mock</c>.
+	/// </returns>
+	/// <response code="200">
+	/// Chaos settings applied on <c>Gateway.Mock</c> and an immutable <c>CHAOS_CONFIG_UPDATED</c> audit entry appended to MongoDB.
+	/// </response>
+	/// <response code="400">
+	/// <c>Gateway.Mock</c> rejected the payload as invalid (for example, out-of-range failure rate, latency, or drift); forwarded as RFC 7807 <see cref="ProblemDetails"/> without appending an audit entry.
+	/// </response>
+	/// <response code="401">
+	/// Missing, expired, or invalid bearer JWT.
+	/// </response>
+	/// <response code="403">
+	/// Authenticated caller lacks the <c>Admin</c> role required by the <c>AdminOnly</c> policy.
+	/// </response>
+	/// <response code="413">
+	/// Request body exceeds the global 1 MiB (<c>1,048,576</c>-byte) API hardening limit.
+	/// </response>
+	/// <response code="502">
+	/// <c>Gateway.Mock</c> is unreachable, returned a non-400 failure status, or returned an empty JSON body; returned as RFC 7807 <see cref="ProblemDetails"/>.
+	/// </response>
+	/// <remarks>
+	/// <para><strong>Authentication &amp; Actor Attribution:</strong> Requires <c>AdminOnly</c> and always stamps <c>UpdatedBy</c> from the verified JWT identity to prevent actor spoofing in audit logs.</para>
+	/// <para><strong>Audit &amp; Downstream Side Effects:</strong> On upstream success, appends an immutable <c>AuditEntry</c> (<c>Action = CHAOS_CONFIG_UPDATED</c>, <c>ReasonCode = CHAOS_SIMULATOR_UPDATED</c>, trace-correlated) to <c>audit_entries</c>. Updated chaos settings immediately affect subsequent gateway charges and settlement webhooks across the cluster.</para>
+	/// <para><strong>Idempotency &amp; Rate Limits:</strong> Idempotent with respect to the active gateway configuration, but each successful <c>PUT</c> appends a new immutable audit entry. No dedicated per-endpoint rate limiter beyond the global 1 MiB body limit.</para>
+	/// </remarks>
 	[HttpPut]
 	[ProducesResponseType<ChaosSettings>(StatusCodes.Status200OK)]
 	[ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -108,6 +170,32 @@ public sealed class AdminChaosController(
 		}
 	}
 
+	/// <summary>
+	/// Resets all Chaos Simulator toggles on <c>ScholarPay.Gateway.Mock</c> to clean defaults and records an immutable reset audit entry.
+	/// </summary>
+	/// <param name="cancellationToken">
+	/// Cooperative cancellation token propagated to the outbound <c>POST /api/chaos/reset</c> call and subsequent MongoDB audit append.
+	/// </param>
+	/// <returns>
+	/// The restored default <see cref="ChaosSettings"/> snapshot returned by <c>Gateway.Mock</c>.
+	/// </returns>
+	/// <response code="200">
+	/// Chaos settings reset to defaults on <c>Gateway.Mock</c> and an immutable <c>CHAOS_CONFIG_UPDATED</c> audit entry (<c>CHAOS_SIMULATOR_RESET</c>) appended to MongoDB.
+	/// </response>
+	/// <response code="401">
+	/// Missing, expired, or invalid bearer JWT.
+	/// </response>
+	/// <response code="403">
+	/// Authenticated caller lacks the <c>Admin</c> role required by the <c>AdminOnly</c> policy.
+	/// </response>
+	/// <response code="502">
+	/// <c>Gateway.Mock</c> is unreachable, returned a non-success HTTP status, or returned an empty JSON body; returned as RFC 7807 <see cref="ProblemDetails"/>.
+	/// </response>
+	/// <remarks>
+	/// <para><strong>Authentication:</strong> Requires <c>AdminOnly</c> and attributes the audit record to the authenticated admin's <see cref="ClaimTypes.NameIdentifier"/> (defaulting to <c>admin</c>).</para>
+	/// <para><strong>Audit &amp; Side Effects:</strong> Appends an immutable <c>AuditEntry</c> (<c>Action = CHAOS_CONFIG_UPDATED</c>, <c>ReasonCode = CHAOS_SIMULATOR_RESET</c>) to <c>audit_entries</c> on every successful reset. Restores normal gateway behavior for new charges while any open Polly circuit breaker in <c>Payments.Worker</c> completes its break window.</para>
+	/// <para><strong>Idempotency &amp; Rate Limits:</strong> Idempotent for the resulting gateway configuration, though repeated resets each append a new audit record. No dedicated per-endpoint rate limiter is configured.</para>
+	/// </remarks>
 	[HttpPost("reset")]
 	[ProducesResponseType<ChaosSettings>(StatusCodes.Status200OK)]
 	[ProducesResponseType<ProblemDetails>(StatusCodes.Status502BadGateway)]
