@@ -89,9 +89,10 @@
 ## Agent Workflow & Commit Delivery
 
 - **Strict Atomic Commits (Non-Negotiable)**:
-    - Every commit MUST be small, focused, and single-purpose (one logical unit of work).
+    - Every commit MUST be small, focused, single-purpose (one logical unit of work), and **independently green against every CI gate**.
+    - **Never defer tests to a later commit**: every feature commit MUST include the unit and/or integration tests needed to cover the code it adds or modifies so CI never turns red on `main` (including the backend `>= 38%` unit and `>= 80%` merged Coverlet floors, NetArchTest gates, and frontend Vitest coverage/ESLint/Playwright gates).
     - **Never** create large, unfocused commits or dump multiple subsystems/features into the working tree at once.
-    - Verify the build, formatter, linter, and relevant tests pass cleanly for every commit before moving on.
+    - Verify the build, formatter, linter, tests, and applicable CI coverage thresholds pass cleanly for every commit before moving on.
 - **Manual test plan on every commit**: Always provide a comprehensive manual test plan alongside every change set / commit covering affected API/worker/UI flows, keyboard navigation, screen-reader (Narrator/NVDA) behavior, observability/logs, and browser console checks as applicable.
 - **Conventional Commit message with body on every commit**: Always provide a ready-to-use, plain-text Conventional Commit message (`type(scope): concise summary`) that **always includes a multi-paragraph or bulleted body** (never a header-only commit message, and without PowerShell/shell `git` commands) for every commit.
 
