@@ -42,7 +42,7 @@ jobs:
             /p:CoverletOutputFormat="json%2ccobertura" \
             /p:CoverletOutput="../../TestResults/unit-coverage" \
             /p:Include="[ScholarPay.*]*" \
-            /p:Threshold=25 \
+            /p:Threshold=38 \
             /p:ThresholdType=line \
             /p:ThresholdStat=total
 
@@ -62,7 +62,7 @@ jobs:
             /p:CoverletOutputFormat=cobertura \
             /p:CoverletOutput="../../TestResults/merged-coverage.cobertura.xml" \
             /p:Include="[ScholarPay.*]*" \
-            /p:Threshold=45 \
+            /p:Threshold=80 \
             /p:ThresholdType=line \
             /p:ThresholdStat=total
 

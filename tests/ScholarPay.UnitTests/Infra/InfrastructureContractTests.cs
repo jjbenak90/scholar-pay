@@ -1,0 +1,235 @@
+using System.Text.RegularExpressions;
+using FluentAssertions;
+using Xunit;
+
+namespace ScholarPay.UnitTests.Infra;
+
+[Trait("Category", "Infra")]
+[Trait("Category", "Security")]
+public sealed partial class InfrastructureContractTests
+{
+	private const int MinSecretLength = 32;
+
+	private static readonly string[] ScannedSourceExtensions =
+	[
+		".cs",
+		".ts",
+		".html",
+		".json",
+		".yml",
+		".yaml",
+	];
+
+	private static readonly string[] IgnoredDirectorySegments =
+	[
+		$"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}",
+		$"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}",
+		$"{Path.DirectorySeparatorChar}node_modules{Path.DirectorySeparatorChar}",
+		$"{Path.DirectorySeparatorChar}dist{Path.DirectorySeparatorChar}",
+		$"{Path.DirectorySeparatorChar}.angular{Path.DirectorySeparatorChar}",
+	];
+
+	[Theory]
+	[InlineData("mongodb", "scholarpay-mongodb", "27017:27017", "--replSet")]
+	[InlineData("rabbitmq", "scholarpay-rabbitmq", "5672:5672", "15672:15672")]
+	[InlineData("aspire-dashboard", "scholarpay-aspire-dashboard", "18888:18888", "4317:18889")]
+	public void DockerCompose_RequiredInfrastructureServices_DefinePortsAndHealthchecks(
+		string serviceName,
+		string expectedContainerName,
+		string expectedPrimaryPort,
+		string expectedFeatureToken)
+	{
+		var repoRoot = LocateRepoRoot();
+		var composePath = Path.Combine(repoRoot, "infra", "docker-compose.yml");
+		File.Exists(composePath).Should().BeTrue();
+
+		var composeContent = File.ReadAllText(composePath);
+		var serviceBlock = ExtractYamlServiceBlock(composeContent, serviceName);
+
+		serviceBlock.Should().NotBeNullOrWhiteSpace($"service '{serviceName}' must be defined in infra/docker-compose.yml");
+		serviceBlock.Should().Contain($"container_name: {expectedContainerName}");
+		serviceBlock.Should().Contain(expectedPrimaryPort);
+		serviceBlock.Should().Contain(expectedFeatureToken);
+		serviceBlock.Should().Contain("healthcheck:", $"service '{serviceName}' must declare a Docker healthcheck");
+		serviceBlock.Should().Contain("test:", $"service '{serviceName}' healthcheck must specify a test probe");
+		serviceBlock.Should().Contain("interval:");
+		serviceBlock.Should().Contain("retries:");
+
+		if (string.Equals(serviceName, "mongodb", StringComparison.Ordinal))
+		{
+			serviceBlock.Should().Contain("rs0", "MongoDB must run as replica set rs0 for multi-document ACID transactions");
+		}
+	}
+
+	[Theory]
+	[InlineData("MONGO_CONNECTION_STRING", "replicaSet=rs0", true)]
+	[InlineData("MONGO_CONNECTION_STRING", "27017", true)]
+	[InlineData("RABBITMQ_HOST", "localhost", true)]
+	[InlineData("RABBITMQ_USER", "guest", true)]
+	[InlineData("RABBITMQ_PASS", "guest", true)]
+	[InlineData("OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4317", true)]
+	[InlineData("JWT_SIGNING_KEY", "ReplaceInProduction", true)]
+	[InlineData("WEBHOOK_SECRET", "ReplaceInProduction", true)]
+	[InlineData("DD_API_KEY", "", false)]
+	[InlineData("DD_SITE", "datadoghq.com", true)]
+	public void EnvExample_ConfigurationContract_MatchesComposePortsAndContainsNoLiveKeys(
+		string key,
+		string expectedSubstring,
+		bool mustBeNonEmpty)
+	{
+		var repoRoot = LocateRepoRoot();
+		var envPath = Path.Combine(repoRoot, ".env.example");
+		File.Exists(envPath).Should().BeTrue();
+
+		var entries = ParseEnvFile(File.ReadAllText(envPath));
+		entries.Should().ContainKey(key, $".env.example must document '{key}'");
+
+		var value = entries[key];
+		if (mustBeNonEmpty)
+		{
+			value.Should().NotBeNullOrWhiteSpace($"'{key}' must have a local default in .env.example");
+			value.Should().Contain(expectedSubstring);
+		}
+		else
+		{
+			value.Should().BeEmpty($"'{key}' must stay empty in .env.example so live vendor API keys are never committed");
+		}
+
+		if (key is "JWT_SIGNING_KEY" or "WEBHOOK_SECRET")
+		{
+			value.Length.Should().BeGreaterThanOrEqualTo(
+				MinSecretLength,
+				$"'{key}' demo secret must still satisfy >= {MinSecretLength}-byte HMAC key strength");
+		}
+	}
+
+	[Theory]
+	[InlineData("src")]
+	[InlineData("apps/web/src")]
+	[InlineData("infra")]
+	public void TrackedNonTestSourceTrees_SecurityAndPciScan_ContainZeroLiveSecretsOrRawPanLiterals(
+		string relativeDirectory)
+	{
+		var repoRoot = LocateRepoRoot();
+		var targetDir = Path.Combine(repoRoot, relativeDirectory.Replace('/', Path.DirectorySeparatorChar));
+		Directory.Exists(targetDir).Should().BeTrue($"directory '{relativeDirectory}' must exist");
+
+		var files = Directory
+			.EnumerateFiles(targetDir, "*", SearchOption.AllDirectories)
+			.Where(path => ScannedSourceExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
+			.Where(path => !path.EndsWith(".spec.ts", StringComparison.OrdinalIgnoreCase))
+			.Where(path => !IgnoredDirectorySegments.Any(seg => path.Contains(seg, StringComparison.OrdinalIgnoreCase)))
+			.ToArray();
+
+		// Anti-vacuity guard: ensure every scanned tree contains actual source files.
+		files.Should().NotBeEmpty($"'{relativeDirectory}' must contain non-test source files");
+
+		var findings = new List<string>();
+		foreach (var file in files)
+		{
+			var content = File.ReadAllText(file);
+			var relPath = Path.GetRelativePath(repoRoot, file);
+
+			if (LiveSecretRegex().IsMatch(content))
+			{
+				findings.Add($"Live secret pattern found in {relPath}");
+			}
+
+			if (RawPanLiteralRegex().IsMatch(content))
+			{
+				findings.Add($"Raw card PAN literal found in {relPath}");
+			}
+		}
+
+		findings.Should().BeEmpty("non-test source files must never contain live secrets or raw 16-digit card PANs");
+	}
+
+	[Theory]
+	[InlineData("AGENTS.md")]
+	[InlineData(".github/copilot-instructions.md")]
+	[InlineData("stryker-config.json")]
+	[InlineData("tests/ScholarPay.ArchTests/ArchitectureBoundaryTests.cs")]
+	[InlineData("tests/ScholarPay.IntegrationTests/Golden/openapi-billing.golden.json")]
+	[InlineData("tests/ScholarPay.UnitTests/Contracts/Golden/wire-contracts.golden.json")]
+	public void RepositoryGovernanceAndContractArtifacts_MustExistAndBeNonEmpty(string relativePath)
+	{
+		var repoRoot = LocateRepoRoot();
+		var fullPath = Path.Combine(repoRoot, relativePath.Replace('/', Path.DirectorySeparatorChar));
+
+		File.Exists(fullPath).Should().BeTrue($"required guardrail/contract artifact '{relativePath}' must exist");
+		new FileInfo(fullPath).Length.Should().BeGreaterThan(0, $"'{relativePath}' must not be empty");
+	}
+
+	private static string LocateRepoRoot()
+	{
+		var current = new DirectoryInfo(AppContext.BaseDirectory);
+		while (current is not null)
+		{
+			if (File.Exists(Path.Combine(current.FullName, "AGENTS.md"))
+				&& File.Exists(Path.Combine(current.FullName, "infra", "docker-compose.yml")))
+			{
+				return current.FullName;
+			}
+
+			current = current.Parent;
+		}
+
+		throw new InvalidOperationException("Could not locate repository root from test output directory.");
+	}
+
+	private static string ExtractYamlServiceBlock(string composeYaml, string serviceName)
+	{
+		var lines = composeYaml.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+		var header = $"  {serviceName}:";
+		var startIdx = Array.FindIndex(lines, line => string.Equals(line, header, StringComparison.Ordinal));
+		if (startIdx < 0)
+		{
+			return string.Empty;
+		}
+
+		var blockLines = new List<string> { lines[startIdx] };
+		for (var i = startIdx + 1; i < lines.Length; i++)
+		{
+			var line = lines[i];
+			if (!string.IsNullOrWhiteSpace(line) && !line.StartsWith("    ", StringComparison.Ordinal))
+			{
+				break;
+			}
+
+			blockLines.Add(line);
+		}
+
+		return string.Join('\n', blockLines);
+	}
+
+	private static Dictionary<string, string> ParseEnvFile(string content)
+	{
+		var result = new Dictionary<string, string>(StringComparer.Ordinal);
+		foreach (var rawLine in content.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'))
+		{
+			var line = rawLine.Trim();
+			if (string.IsNullOrEmpty(line) || line.StartsWith('#'))
+			{
+				continue;
+			}
+
+			var equalsIdx = line.IndexOf('=', StringComparison.Ordinal);
+			if (equalsIdx <= 0)
+			{
+				continue;
+			}
+
+			var key = line[..equalsIdx].Trim();
+			var value = line[(equalsIdx + 1)..].Trim();
+			result[key] = value;
+		}
+
+		return result;
+	}
+
+	[GeneratedRegex(@"(sk_live_[0-9a-zA-Z]{16,}|pk_live_[0-9a-zA-Z]{16,}|DD_API_KEY=[0-9a-f]{32}|ghp_[0-9a-zA-Z]{30,}|AKIA[0-9A-Z]{16})", RegexOptions.CultureInvariant)]
+	private static partial Regex LiveSecretRegex();
+
+	[GeneratedRegex(@"(?<!\d)(?:4\d{3}|5[1-5]\d{2}|6011)[ -]?\d{4}[ -]?\d{4}[ -]?\d{4}(?!\d)", RegexOptions.CultureInvariant)]
+	private static partial Regex RawPanLiteralRegex();
+}

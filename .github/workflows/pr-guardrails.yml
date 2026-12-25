@@ -29,15 +29,25 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Verify repository guardrails remain intact
+      - name: Verify repository guardrails and test contracts remain intact
         run: |
           test -f AGENTS.md
           test -f .github/copilot-instructions.md
+          test -f stryker-config.json
           test -f tests/ScholarPay.ArchTests/ArchitectureBoundaryTests.cs
+          test -f tests/ScholarPay.IntegrationTests/Golden/openapi-billing.golden.json
+          test -f tests/ScholarPay.UnitTests/Contracts/Golden/wire-contracts.golden.json
 
       - name: Check for live secret patterns in tracked source files
         run: |
-          if grep -rnE '(sk_live_[0-9a-zA-Z]{16,}|DD_API_KEY=[0-9a-f]{32})' src/ apps/web/src/ infra/; then
+          if grep -rnE '(sk_live_[0-9a-zA-Z]{16,}|pk_live_[0-9a-zA-Z]{16,}|DD_API_KEY=[0-9a-f]{32}|ghp_[0-9a-zA-Z]{30,}|AKIA[0-9A-Z]{16})' src/ apps/web/src/ infra/; then
             echo "::error::Potential live secret detected in repository source."
+            exit 1
+          fi
+
+      - name: Check for raw payment card PAN literals in non-test source files
+        run: |
+          if grep -rnE --exclude='*.spec.ts' '(^|[^0-9])(4[0-9]{3}|5[1-5][0-9]{2}|6011)[ -]?[0-9]{4}[ -]?[0-9]{4}[ -]?[0-9]{4}([^0-9]|$)' src/ apps/web/src/ infra/; then
+            echo "::error::Potential raw payment card PAN literal detected in non-test source."
             exit 1
           fi

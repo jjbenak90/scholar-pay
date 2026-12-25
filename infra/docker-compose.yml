@@ -45,6 +45,13 @@ services:
       - "4317:18889"
     environment:
       DOTNET_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS: "true"
+    # aspire-dashboard:9.0 is a chiseled distroless image (no sh/curl/wget); probe the runtime binary directly.
+    healthcheck:
+      test: ["CMD", "dotnet", "--list-runtimes"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
 
 volumes:
   scholarpay_mongo_data:
