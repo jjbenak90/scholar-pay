@@ -280,7 +280,7 @@ public sealed class ArchitectureBoundaryTests
 	[InlineData(ServiceNames.BillingApi, true)]
 	[InlineData(ServiceNames.GatewayMock, true)]
 	[InlineData(ServiceNames.PaymentsWorker, true)]
-	[InlineData(ServiceNames.ReconciliationApi, false)]
+	[InlineData(ServiceNames.ReconciliationApi, true)]
 	public void PublicAsyncMethods_InControllersAndServices_MustPropagateCancellationTokenAndUseAsyncSuffix(
 		string serviceName,
 		bool expectAsyncMethodsPresent)
