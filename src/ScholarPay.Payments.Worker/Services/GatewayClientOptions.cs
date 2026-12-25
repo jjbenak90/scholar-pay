@@ -15,4 +15,5 @@ public sealed class GatewayClientOptions
 	public const int CircuitBreakerBreakDurationSeconds = 15;
 
 	public string BaseUrl { get; init; } = DefaultBaseUrl;
+	public int BreakDurationSeconds { get; init; } = CircuitBreakerBreakDurationSeconds;
 }

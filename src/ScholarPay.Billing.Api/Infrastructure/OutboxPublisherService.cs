@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using MassTransit;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,6 +19,7 @@ public sealed class OutboxPublisherService(
 	ILogger<OutboxPublisherService> logger) : BackgroundService
 {
 	private const int OutboxBatchSize = 20;
+	private const int W3CTraceIdHexLength = 32;
 	private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
 
 	protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -84,7 +86,10 @@ public sealed class OutboxPublisherService(
 		IPublishEndpoint publishEndpoint,
 		CancellationToken cancellationToken)
 	{
-		using var activity = metrics.ActivitySource.StartActivity("outbox.publish");
+		var parentContext = TryCreateParentActivityContext(message.TraceId);
+		using var activity = parentContext.HasValue
+			? metrics.ActivitySource.StartActivity("outbox.publish", ActivityKind.Producer, parentContext.Value)
+			: metrics.ActivitySource.StartActivity("outbox.publish", ActivityKind.Producer);
 		activity?.SetTag("outbox.id", message.Id);
 		activity?.SetTag("outbox.event_type", message.EventType);
 
@@ -183,6 +188,29 @@ public sealed class OutboxPublisherService(
 				.Set(m => m.DeadLetteredAtUtc, DateTimeOffset.UtcNow)
 				.Set(m => m.LastError, errorMessage),
 			cancellationToken: cancellationToken);
+
+	private static ActivityContext? TryCreateParentActivityContext(string? traceId)
+	{
+		if (string.IsNullOrWhiteSpace(traceId) || traceId.Length != W3CTraceIdHexLength)
+		{
+			return null;
+		}
+
+		try
+		{
+			var parsedTraceId = ActivityTraceId.CreateFromString(traceId.AsSpan());
+			if (parsedTraceId == default)
+			{
+				return null;
+			}
+
+			return new ActivityContext(parsedTraceId, ActivitySpanId.CreateRandom(), ActivityTraceFlags.Recorded);
+		}
+		catch (ArgumentOutOfRangeException)
+		{
+			return null;
+		}
+	}
 }
 
 internal static partial class OutboxPublisherLog

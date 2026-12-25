@@ -127,8 +127,15 @@ public static class GatewayClientServiceCollectionExtensions
 			?? new GatewayClientOptions();
 		var envBaseUrl = configuration["GATEWAY_BASE_URL"];
 		var baseUrl = string.IsNullOrWhiteSpace(envBaseUrl) ? bound.BaseUrl : envBaseUrl.Trim();
+		var breakDurationSeconds = bound.BreakDurationSeconds > 0
+			? bound.BreakDurationSeconds
+			: GatewayClientOptions.CircuitBreakerBreakDurationSeconds;
 
-		services.AddSingleton(new GatewayClientOptions { BaseUrl = baseUrl });
+		services.AddSingleton(new GatewayClientOptions
+		{
+			BaseUrl = baseUrl,
+			BreakDurationSeconds = breakDurationSeconds,
+		});
 
 		services
 			.AddHttpClient<IGatewayClient, GatewayHttpClient>(client =>
@@ -149,8 +156,7 @@ public static class GatewayClientServiceCollectionExtensions
 					GatewayClientOptions.CircuitBreakerSamplingDurationSeconds);
 				options.CircuitBreaker.FailureRatio = GatewayClientOptions.CircuitBreakerFailureRatio;
 				options.CircuitBreaker.MinimumThroughput = GatewayClientOptions.CircuitBreakerMinimumThroughput;
-				options.CircuitBreaker.BreakDuration = TimeSpan.FromSeconds(
-					GatewayClientOptions.CircuitBreakerBreakDurationSeconds);
+				options.CircuitBreaker.BreakDuration = TimeSpan.FromSeconds(breakDurationSeconds);
 			});
 
 		return services;
