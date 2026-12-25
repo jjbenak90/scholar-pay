@@ -74,6 +74,15 @@ export type HookRef = OnInit;
 		],
 	},
 	{
+		name: 'flags UI primitive importing ScholarPay domain code from core/',
+		filePath: 'src/app/primitives/sample-leaky.component.ts',
+		code: `import type { PaymentStatus } from '../core/models/domain.models';
+
+export type LeakyStatus = PaymentStatus;
+`,
+		expectedRuleIds: ['no-restricted-imports'],
+	},
+	{
 		name: 'accepts compliant OnPush standalone component using import type',
 		filePath: 'src/app/sample-valid.component.ts',
 		code: `import { ChangeDetectionStrategy, Component, signal } from '@angular/core';

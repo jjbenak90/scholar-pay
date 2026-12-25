@@ -35,6 +35,33 @@ export default tseslint.config(
 		},
 	},
 	{
+		files: ['src/app/primitives/**/*.ts'],
+		rules: {
+			'no-restricted-imports': [
+				'error',
+				{
+					patterns: [
+						{
+							group: [
+								'../core/*',
+								'../../core/*',
+								'../../../core/*',
+								'../features/*',
+								'../../features/*',
+								'../../../features/*',
+								'../shared/*',
+								'../../shared/*',
+								'../../../shared/*',
+							],
+							message:
+								'Eligible UI primitives in src/app/primitives/ must stay domain-agnostic for extraction to accessible_ui_primitives.',
+						},
+					],
+				},
+			],
+		},
+	},
+	{
 		files: ['e2e/**/*.ts'],
 		extends: [playwright.configs['flat/recommended']],
 	},
