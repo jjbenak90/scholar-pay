@@ -42,6 +42,8 @@ const EXPECTED_SHELL_ARIA_SNAPSHOT = `
   - region "Family Tuition Portal":
     - heading "Family Tuition Portal" [level=1]
     - paragraph: View K-12 and Higher-Ed tuition enrollments, submit idempotent installment payments, manage Autopay, and save tokenized payment methods.
+    - paragraph: Sign in with the Family demo persona to view seeded tuition plans, submit payments, and test duplicate-click idempotency.
+    - button "Sign in as Family Persona"
 `;
 
 test.describe('ScholarPay app shell accessibility, navigation, and responsiveness', () => {

@@ -1,0 +1,826 @@
+<div class="space-y-6">
+	<section
+		aria-labelledby="family-portal-heading"
+		class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8"
+	>
+		<div class="flex flex-wrap items-start justify-between gap-4">
+			<div>
+				<h1
+					id="family-portal-heading"
+					class="text-2xl font-bold tracking-tight text-slate-900"
+				>
+					Family Tuition Portal
+				</h1>
+				<p class="mt-2 text-base text-slate-700">
+					View K-12 and Higher-Ed tuition enrollments, submit
+					idempotent installment payments, manage Autopay, and save
+					tokenized payment methods.
+				</p>
+			</div>
+
+			@if (authService.isAuthenticated()) {
+				<button
+					type="button"
+					[disabled]="isLoadingData()"
+					(click)="handleRefresh()"
+					class="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-50"
+				>
+					{{ isLoadingData() ? 'Refreshing…' : 'Refresh Portal' }}
+				</button>
+			}
+		</div>
+
+		@if (!authService.isAuthenticated()) {
+			<div
+				class="mt-6 rounded-lg border border-sky-200 bg-sky-50 p-4 sm:flex sm:items-center sm:justify-between sm:gap-4"
+			>
+				<p class="text-sm font-medium text-sky-950">
+					Sign in with the Family demo persona to view seeded tuition
+					plans, submit payments, and test duplicate-click
+					idempotency.
+				</p>
+				<button
+					type="button"
+					[disabled]="authService.isLoading()"
+					(click)="handleSignInFamily()"
+					class="mt-3 shrink-0 rounded-md border border-slate-900 bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-50 sm:mt-0"
+				>
+					Sign in as Family Persona
+				</button>
+			</div>
+		}
+	</section>
+
+	@if (errorMessage(); as errorText) {
+		<div
+			class="rounded-lg border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-950"
+			data-testid="family-error-banner"
+		>
+			{{ errorText }}
+		</div>
+	}
+
+	@if (authService.isAuthenticated()) {
+		<section aria-labelledby="enrollments-heading" class="space-y-4">
+			<h2
+				id="enrollments-heading"
+				class="text-lg font-semibold text-slate-900"
+			>
+				Tuition Enrollments &amp; Installment Schedules
+			</h2>
+
+			@if (isLoadingData() && enrollments().length === 0) {
+				<p
+					class="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600"
+				>
+					Loading tuition enrollments…
+				</p>
+			} @else if (enrollments().length === 0) {
+				<p
+					class="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600"
+				>
+					No tuition enrollments found for this payer.
+				</p>
+			} @else {
+				<div class="space-y-6">
+					@for (enrollment of enrollments(); track enrollment.id) {
+						@let progress = getEnrollmentProgress(enrollment);
+						<article
+							class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs"
+						>
+							<div
+								class="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-4"
+							>
+								<div>
+									<h3
+										class="text-base font-bold text-slate-900"
+									>
+										{{ enrollment.studentName }}
+									</h3>
+									<p class="mt-1 text-sm text-slate-600">
+										{{
+											getInstitutionLabel(
+												enrollment.institutionId
+											)
+										}}
+									</p>
+								</div>
+
+								<div class="w-full max-w-xs">
+									<ui-toggle-switch
+										[id]="'autopay-' + enrollment.id"
+										[label]="
+											'Autopay for ' +
+											enrollment.studentName
+										"
+										hint="Automatically pays due installments using your default saved token."
+										[checked]="enrollment.autopayEnabled"
+										[disabled]="
+											updatingAutopayId() ===
+											enrollment.id
+										"
+										(checkedChange)="
+											handleAutopayToggle(
+												enrollment,
+												$event
+											)
+										"
+									/>
+								</div>
+							</div>
+
+							<ul
+								class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3"
+							>
+								<li
+									class="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3"
+								>
+									<span role="none" class="sr-only">
+										Total Tuition:
+										{{
+											enrollment.totalAmountCents | cents
+										}}
+									</span>
+									<span
+										aria-hidden="true"
+										class="block text-xs font-medium text-slate-600"
+									>
+										Total Tuition
+									</span>
+									<span
+										aria-hidden="true"
+										class="mt-1 block text-base font-bold text-slate-900"
+									>
+										{{
+											enrollment.totalAmountCents | cents
+										}}
+									</span>
+								</li>
+								<li
+									class="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3"
+								>
+									<span role="none" class="sr-only">
+										Paid to Date:
+										{{ progress.paidCents | cents }} ({{
+											progress.paidCount
+										}}
+										of {{ progress.totalCount }}
+										installments)
+									</span>
+									<span
+										aria-hidden="true"
+										class="block text-xs font-medium text-slate-600"
+									>
+										Paid to Date
+									</span>
+									<span
+										aria-hidden="true"
+										class="mt-1 block text-base font-bold text-emerald-900"
+									>
+										{{ progress.paidCents | cents }}
+										<span
+											class="text-xs font-medium text-slate-600"
+										>
+											({{ progress.paidCount }}/{{
+												progress.totalCount
+											}})
+										</span>
+									</span>
+								</li>
+								<li
+									class="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3"
+								>
+									<span role="none" class="sr-only">
+										Remaining Balance:
+										{{ progress.remainingCents | cents }}
+									</span>
+									<span
+										aria-hidden="true"
+										class="block text-xs font-medium text-slate-600"
+									>
+										Remaining Balance
+									</span>
+									<span
+										aria-hidden="true"
+										class="mt-1 block text-base font-bold text-slate-900"
+									>
+										{{ progress.remainingCents | cents }}
+									</span>
+								</li>
+							</ul>
+
+							<div class="mt-4 overflow-x-auto">
+								<table
+									class="min-w-full divide-y divide-slate-200 text-left text-sm"
+								>
+									<caption class="sr-only">
+										Installment schedule for
+										{{
+											enrollment.studentName
+										}}
+									</caption>
+									<thead class="bg-slate-50 text-slate-700">
+										<tr>
+											<th
+												scope="col"
+												class="px-3 py-2 font-semibold"
+											>
+												Installment
+											</th>
+											<th
+												scope="col"
+												class="px-3 py-2 font-semibold"
+											>
+												Due Date (UTC)
+											</th>
+											<th
+												scope="col"
+												class="px-3 py-2 font-semibold"
+											>
+												Amount
+											</th>
+											<th
+												scope="col"
+												class="px-3 py-2 font-semibold"
+											>
+												Status
+											</th>
+											<th
+												scope="col"
+												class="px-3 py-2 font-semibold"
+											>
+												Action
+											</th>
+										</tr>
+									</thead>
+									<tbody
+										class="divide-y divide-slate-200 bg-white"
+									>
+										@for (
+											inst of enrollment.installments;
+											track inst.installmentNumber
+										) {
+											@let badge =
+												getInstallmentBadge(
+													inst.status
+												);
+											<tr>
+												<td
+													class="px-3 py-2.5 font-medium text-slate-900"
+												>
+													#{{
+														inst.installmentNumber
+													}}
+												</td>
+												<td
+													class="px-3 py-2.5 text-slate-700"
+												>
+													{{
+														inst.dueDateUtc.slice(
+															0,
+															10
+														)
+													}}
+												</td>
+												<td
+													class="px-3 py-2.5 font-semibold text-slate-900"
+												>
+													{{
+														inst.amountCents | cents
+													}}
+												</td>
+												<td class="px-3 py-2.5">
+													<ui-status-badge
+														[label]="badge.label"
+														[icon]="badge.icon"
+														[tone]="badge.tone"
+													/>
+												</td>
+												<td class="px-3 py-2.5">
+													@if (
+														isPayableStatus(
+															inst.status
+														)
+													) {
+														<button
+															type="button"
+															(click)="
+																handleSelectInstallmentForPayment(
+																	enrollment.id,
+																	inst.installmentNumber
+																)
+															"
+															class="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+														>
+															Select to Pay
+														</button>
+													} @else if (
+														inst.paymentId
+													) {
+														<span
+															class="font-mono text-xs text-slate-600"
+														>
+															{{ inst.paymentId }}
+														</span>
+													} @else {
+														<span
+															class="text-xs text-slate-500"
+														>
+															Scheduled
+														</span>
+													}
+												</td>
+											</tr>
+										}
+									</tbody>
+								</table>
+							</div>
+						</article>
+					}
+				</div>
+			}
+		</section>
+
+		<div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+			<section
+				aria-labelledby="pay-installment-heading"
+				class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs"
+			>
+				<h2
+					id="pay-installment-heading"
+					class="text-lg font-semibold text-slate-900"
+				>
+					Pay Installment &amp; Idempotency Lab
+				</h2>
+				<p class="mt-1 text-sm text-slate-600">
+					Submit a single installment payment or fire two identical
+					requests sharing one
+					<code class="font-mono text-xs">Idempotency-Key</code> to
+					prove duplicate-click protection.
+				</p>
+
+				<form
+					[formGroup]="paymentForm"
+					(ngSubmit)="handleSubmitPayment()"
+					class="mt-4 space-y-4"
+				>
+					<div>
+						<label
+							for="pay-enrollment"
+							class="block text-sm font-medium text-slate-800"
+						>
+							Enrollment
+						</label>
+						<select
+							id="pay-enrollment"
+							formControlName="enrollmentId"
+							class="mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+						>
+							@for (
+								enrollment of enrollments();
+								track enrollment.id
+							) {
+								<option [value]="enrollment.id">
+									{{ enrollment.studentName }} ({{
+										enrollment.id
+									}})
+								</option>
+							}
+						</select>
+					</div>
+
+					<div>
+						<label
+							for="pay-installment"
+							class="block text-sm font-medium text-slate-800"
+						>
+							Payable Installment
+						</label>
+						<select
+							id="pay-installment"
+							formControlName="installmentNumber"
+							class="mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+						>
+							@for (
+								inst of payableInstallments();
+								track inst.installmentNumber
+							) {
+								<option [value]="inst.installmentNumber">
+									Installment #{{ inst.installmentNumber }} —
+									{{ inst.amountCents | cents }} ({{
+										inst.status
+									}})
+								</option>
+							}
+						</select>
+					</div>
+
+					<div>
+						<label
+							for="pay-method"
+							class="block text-sm font-medium text-slate-800"
+						>
+							Tokenized Payment Method
+						</label>
+						<select
+							id="pay-method"
+							formControlName="paymentMethodToken"
+							class="mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+						>
+							@for (method of paymentMethods(); track method.id) {
+								<option [value]="method.token">
+									{{ method.brand }} ••••
+									{{ method.last4 }} ({{ method.methodType }})
+								</option>
+							}
+						</select>
+					</div>
+
+					@if (paymentErrorMessage(); as paymentError) {
+						<div
+							class="rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-950"
+							data-testid="payment-error-banner"
+						>
+							{{ paymentError }}
+						</div>
+					}
+
+					<div class="flex flex-wrap items-center gap-3 pt-1">
+						<button
+							type="submit"
+							[disabled]="
+								isPaymentActionBusy() ||
+								payableInstallments().length === 0 ||
+								paymentMethods().length === 0
+							"
+							class="rounded-md border border-slate-900 bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-50"
+						>
+							{{
+								isSubmittingPayment()
+									? 'Submitting…'
+									: 'Submit Payment'
+							}}
+						</button>
+
+						<button
+							type="button"
+							[disabled]="
+								isPaymentActionBusy() ||
+								payableInstallments().length === 0 ||
+								paymentMethods().length === 0
+							"
+							(click)="handleTestDuplicateClick()"
+							class="rounded-md border border-indigo-700 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-950 hover:bg-indigo-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-50"
+						>
+							{{
+								isTestingDuplicate()
+									? 'Testing Replay…'
+									: 'Test Duplicate Click'
+							}}
+						</button>
+					</div>
+				</form>
+
+				@if (duplicateClickResult(); as result) {
+					<div
+						class="mt-5 rounded-lg border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-950"
+						data-testid="duplicate-click-result"
+					>
+						<p class="font-semibold">
+							Idempotency Proof Verified — Single Charge Only
+						</p>
+						<ul class="mt-2 space-y-1 text-xs">
+							<li>
+								Shared key:
+								<code class="font-mono">{{
+									result.idempotencyKey
+								}}</code>
+							</li>
+							<li>
+								Request 1: Payment
+								<code class="font-mono">{{
+									result.firstPaymentId
+								}}</code>
+								({{
+									result.firstReplayed
+										? '200 Replayed'
+										: '202 Created'
+								}})
+							</li>
+							<li>
+								Request 2: Payment
+								<code class="font-mono">{{
+									result.secondPaymentId
+								}}</code>
+								({{
+									result.secondReplayed
+										? '200 Replayed'
+										: '202 Created'
+								}})
+							</li>
+							<li>
+								Amount protected:
+								<strong>{{
+									result.amountCents | cents
+								}}</strong>
+							</li>
+						</ul>
+					</div>
+				}
+			</section>
+
+			<section
+				aria-labelledby="payment-methods-heading"
+				class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs"
+			>
+				<h2
+					id="payment-methods-heading"
+					class="text-lg font-semibold text-slate-900"
+				>
+					Saved Tokenized Payment Methods
+				</h2>
+				<p class="mt-1 text-sm text-slate-600">
+					PCI-safe storage: only synthetic processor tokens (<code
+						class="font-mono text-xs"
+						>tok_card_*</code
+					>
+					/ <code class="font-mono text-xs">tok_ach_*</code>) and
+					masked last 4 digits are ever saved.
+				</p>
+
+				@if (paymentMethods().length === 0) {
+					<p class="mt-4 text-sm text-slate-600">
+						No tokenized payment methods saved yet.
+					</p>
+				} @else {
+					<ul class="mt-4 space-y-2.5">
+						@for (method of paymentMethods(); track method.id) {
+							<li
+								class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"
+							>
+								<div>
+									<span class="font-semibold text-slate-900">
+										{{ method.brand }} ••••
+										{{ method.last4 }}
+									</span>
+									<span
+										class="ml-2 font-mono text-xs text-slate-600"
+									>
+										{{ method.token }}
+									</span>
+								</div>
+								<div class="flex items-center gap-2">
+									<ui-status-badge
+										[label]="method.methodType"
+										[icon]="
+											method.methodType === 'ACH'
+												? '⇄'
+												: '▭'
+										"
+										tone="neutral"
+									/>
+									@if (method.isDefault) {
+										<ui-status-badge
+											label="Default"
+											icon="★"
+											tone="info"
+										/>
+									}
+								</div>
+							</li>
+						}
+					</ul>
+				}
+
+				<form
+					[formGroup]="methodForm"
+					(ngSubmit)="handleSavePaymentMethod()"
+					class="mt-5 space-y-3 border-t border-slate-200 pt-4"
+				>
+					<h3 class="text-sm font-semibold text-slate-900">
+						Add Tokenized Method
+					</h3>
+
+					<div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+						<div>
+							<label
+								for="method-type"
+								class="block text-xs font-medium text-slate-700"
+							>
+								Type
+							</label>
+							<select
+								id="method-type"
+								formControlName="methodType"
+								class="mt-1 block w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+							>
+								<option value="Card">Card</option>
+								<option value="ACH">ACH</option>
+							</select>
+						</div>
+
+						<div>
+							<label
+								for="method-brand"
+								class="block text-xs font-medium text-slate-700"
+							>
+								Brand / Bank
+							</label>
+							<input
+								id="method-brand"
+								type="text"
+								formControlName="brand"
+								[attr.aria-invalid]="
+									isBrandInvalid() ? 'true' : null
+								"
+								[attr.aria-describedby]="
+									isBrandInvalid()
+										? 'method-brand-error'
+										: null
+								"
+								[class]="
+									isBrandInvalid()
+										? 'mt-1 block w-full rounded-md border border-rose-600 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+										: 'mt-1 block w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+								"
+							/>
+							@if (isBrandInvalid()) {
+								<p
+									id="method-brand-error"
+									class="mt-1 text-xs font-medium text-rose-800"
+								>
+									Brand or bank name is required.
+								</p>
+							}
+						</div>
+
+						<div>
+							<label
+								for="method-last4"
+								class="block text-xs font-medium text-slate-700"
+							>
+								Last 4 Digits Only
+							</label>
+							<input
+								id="method-last4"
+								type="text"
+								inputmode="numeric"
+								maxlength="4"
+								placeholder="4242"
+								formControlName="last4"
+								[attr.aria-invalid]="
+									isLast4Invalid() ? 'true' : null
+								"
+								[attr.aria-describedby]="
+									isLast4Invalid()
+										? 'method-last4-error'
+										: null
+								"
+								[class]="
+									isLast4Invalid()
+										? 'mt-1 block w-full rounded-md border border-rose-600 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+										: 'mt-1 block w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+								"
+							/>
+							@if (isLast4Invalid()) {
+								<p
+									id="method-last4-error"
+									class="mt-1 text-xs font-medium text-rose-800"
+								>
+									Enter exactly 4 numeric digits.
+								</p>
+							}
+						</div>
+					</div>
+
+					@if (methodErrorMessage(); as methodError) {
+						<div
+							class="rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-950"
+							data-testid="method-error-banner"
+						>
+							{{ methodError }}
+						</div>
+					}
+
+					<div
+						class="flex flex-wrap items-center justify-between gap-3"
+					>
+						<label
+							class="inline-flex items-center gap-2 text-sm text-slate-700"
+						>
+							<input
+								type="checkbox"
+								formControlName="isDefault"
+								class="h-4 w-4 rounded border-slate-400 text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+							/>
+							Set as default payment method
+						</label>
+
+						<button
+							type="submit"
+							[disabled]="isSavingMethod()"
+							class="rounded-md border border-slate-900 bg-slate-900 px-3.5 py-1.5 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-50"
+						>
+							{{
+								isSavingMethod()
+									? 'Saving…'
+									: 'Save Tokenized Method'
+							}}
+						</button>
+					</div>
+				</form>
+			</section>
+		</div>
+
+		<section
+			aria-labelledby="recent-payments-heading"
+			class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs"
+		>
+			<h2
+				id="recent-payments-heading"
+				class="text-lg font-semibold text-slate-900"
+			>
+				Recent Payment Activity
+			</h2>
+
+			@if (recentPayments().length === 0) {
+				<p class="mt-3 text-sm text-slate-600">
+					No payments submitted yet. Select a due installment above to
+					queue a payment.
+				</p>
+			} @else {
+				<div class="mt-4 overflow-x-auto">
+					<table
+						class="min-w-full divide-y divide-slate-200 text-left text-sm"
+					>
+						<caption class="sr-only">
+							Recent payment transactions and live statuses
+						</caption>
+						<thead class="bg-slate-50 text-slate-700">
+							<tr>
+								<th scope="col" class="px-3 py-2 font-semibold">
+									Payment ID
+								</th>
+								<th scope="col" class="px-3 py-2 font-semibold">
+									Installment
+								</th>
+								<th scope="col" class="px-3 py-2 font-semibold">
+									Amount
+								</th>
+								<th scope="col" class="px-3 py-2 font-semibold">
+									Method
+								</th>
+								<th scope="col" class="px-3 py-2 font-semibold">
+									Status
+								</th>
+								<th scope="col" class="px-3 py-2 font-semibold">
+									Trace ID
+								</th>
+							</tr>
+						</thead>
+						<tbody class="divide-y divide-slate-200 bg-white">
+							@for (
+								payment of recentPayments();
+								track payment.id
+							) {
+								@let badge = getPaymentBadge(payment.status);
+								<tr>
+									<td
+										class="px-3 py-2.5 font-mono text-xs font-semibold text-slate-900"
+									>
+										{{ payment.id }}
+									</td>
+									<td class="px-3 py-2.5 text-slate-700">
+										{{ payment.enrollmentId }} #{{
+											payment.installmentNumber
+										}}
+									</td>
+									<td
+										class="px-3 py-2.5 font-semibold text-slate-900"
+									>
+										{{ payment.amountCents | cents }}
+									</td>
+									<td class="px-3 py-2.5 text-slate-700">
+										•••• {{ payment.paymentMethodLast4 }}
+									</td>
+									<td class="px-3 py-2.5">
+										<ui-status-badge
+											[label]="badge.label"
+											[icon]="badge.icon"
+											[tone]="badge.tone"
+										/>
+									</td>
+									<td
+										class="px-3 py-2.5 font-mono text-xs text-slate-600"
+									>
+										{{ payment.traceId }}
+									</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+			}
+		</section>
+	}
+</div>

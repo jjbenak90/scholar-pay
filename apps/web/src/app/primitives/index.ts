@@ -11,3 +11,4 @@ export {
 	StatusBadgeComponent,
 	type StatusBadgeTone,
 } from './status-badge/status-badge.component';
+export { ToggleSwitchComponent } from './toggle-switch/toggle-switch.component';

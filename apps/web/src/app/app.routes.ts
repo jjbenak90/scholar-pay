@@ -1,5 +1,6 @@
 import type { Routes } from '@angular/router';
 import { adminGuard } from './core/guards/admin.guard';
+import { FamilyPortalComponent } from './features/family/family-portal/family-portal.component';
 import { PortalPlaceholderComponent } from './shared/components/portal-placeholder.component';
 
 export const routes: Routes = [
@@ -10,12 +11,7 @@ export const routes: Routes = [
 	},
 	{
 		path: 'family',
-		component: PortalPlaceholderComponent,
-		data: {
-			heading: 'Family Tuition Portal',
-			description:
-				'View K-12 and Higher-Ed tuition enrollments, submit idempotent installment payments, manage Autopay, and save tokenized payment methods.',
-		},
+		component: FamilyPortalComponent,
 	},
 	{
 		path: 'admin/plans',

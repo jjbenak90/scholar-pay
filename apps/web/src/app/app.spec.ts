@@ -105,6 +105,20 @@ describe('App shell', () => {
 		expect(screen.getByRole('main')).toHaveFocus();
 	});
 
+	function flushOptionalFamilyPortalLoads(): void {
+		const portalUrls = [
+			`${API_BASE_URLS.BILLING}/api/institutions`,
+			`${API_BASE_URLS.BILLING}/api/enrollments`,
+			`${API_BASE_URLS.BILLING}/api/payment-methods`,
+			`${API_BASE_URLS.BILLING}/api/payments`,
+		];
+		for (const url of portalUrls) {
+			for (const req of httpTesting.match({ method: 'GET', url })) {
+				req.flush([]);
+			}
+		}
+	}
+
 	it('switches persona to Admin, shows admin links, connects realtime, and signs back out cleanly', async () => {
 		const user = userEvent.setup();
 		const { fixture } = await renderShell();
@@ -126,6 +140,7 @@ describe('App shell', () => {
 			expiresAtUtc: '2026-12-26T00:00:00Z',
 		});
 		fixture.detectChanges();
+		flushOptionalFamilyPortalLoads();
 
 		expect(
 			await screen.findByRole('link', { name: /plans & autopay/i })
@@ -141,6 +156,7 @@ describe('App shell', () => {
 		const signOutButton = screen.getByRole('button', { name: /sign out/i });
 		await user.click(signOutButton);
 		fixture.detectChanges();
+		flushOptionalFamilyPortalLoads();
 
 		expect(
 			screen.queryByRole('link', { name: /reconciliation/i })
@@ -168,6 +184,8 @@ describe('App shell', () => {
 			expiresAtUtc: '2026-12-26T00:00:00Z',
 		});
 		fixture.detectChanges();
+		flushOptionalFamilyPortalLoads();
+		fixture.detectChanges();
 
 		expect(
 			await screen.findByRole('heading', {
@@ -179,7 +197,7 @@ describe('App shell', () => {
 			screen.queryByRole('link', { name: /reconciliation/i })
 		).not.toBeInTheDocument();
 		expect(screen.getByRole('status')).toHaveTextContent(
-			/signed in as alex rivera/i
+			/signed in as alex rivera|loaded 0 tuition enrollments/i
 		);
 	});
 

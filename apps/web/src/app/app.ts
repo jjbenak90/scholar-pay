@@ -2,6 +2,7 @@ import {
 	ChangeDetectionStrategy,
 	Component,
 	computed,
+	effect,
 	inject,
 	signal,
 } from '@angular/core';
@@ -96,6 +97,13 @@ export class App {
 
 	constructor() {
 		this.announcer.announce(DEFAULT_STATUS_MESSAGE, 'polite');
+		effect(() => {
+			if (this.authService.session()) {
+				void this.realtimeService.connect();
+				return;
+			}
+			void this.realtimeService.disconnect();
+		});
 	}
 
 	protected handleSkipToMain(event: MouseEvent): void {
@@ -112,7 +120,6 @@ export class App {
 	protected handlePersonaChange(role: UserRole): void {
 		this.authService.switchPersona(role).subscribe({
 			next: (session) => {
-				void this.realtimeService.connect();
 				const destination =
 					role === 'Admin' ? '/admin/reconciliation' : '/family';
 				void this.router.navigateByUrl(destination);
@@ -132,7 +139,6 @@ export class App {
 
 	protected handleSignOut(): void {
 		this.authService.clearSession();
-		void this.realtimeService.disconnect();
 		void this.router.navigateByUrl('/family');
 		this.announcer.announce(
 			'Signed out. Select Family or Admin to sign in with a demo persona.',
