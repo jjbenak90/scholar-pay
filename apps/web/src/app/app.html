@@ -1,50 +1,123 @@
 <a
 	href="#main-content"
 	tabindex="0"
-	class="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-md focus:bg-slate-900 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white focus:ring-2 focus:ring-sky-400 focus:ring-offset-2 focus:outline-none"
+	(click)="handleSkipToMain($event)"
+	class="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-md focus:border focus:border-slate-700 focus:bg-slate-900 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white focus:ring-2 focus:ring-sky-400 focus:ring-offset-2 focus:outline-2 focus:outline-offset-2 focus:outline-sky-400"
 >
 	Skip to main content
 </a>
 
+<div
+	role="status"
+	aria-atomic="true"
+	class="sr-only"
+	data-testid="live-region-polite"
+>
+	{{ announcer.politeMessage() }}
+</div>
+<div
+	role="alert"
+	aria-atomic="true"
+	class="sr-only"
+	data-testid="live-region-assertive"
+>
+	{{ announcer.assertiveMessage() }}
+</div>
+
 <header class="border-b border-slate-200 bg-white">
-	<div class="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-		<span class="text-lg font-bold tracking-tight text-slate-900">
-			{{ appName() }}
-		</span>
-		<nav aria-label="Primary" class="flex items-center gap-4 text-sm">
-			<span class="font-medium text-slate-600">
-				Tuition Payment &amp; Reconciliation Portal
+	<div
+		class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6"
+	>
+		<div class="flex flex-wrap items-center gap-3">
+			<span class="text-lg font-bold tracking-tight text-slate-900">
+				{{ appName() }}
 			</span>
+			<ui-status-badge
+				[label]="sessionBadge().label"
+				[icon]="sessionBadge().icon"
+				[tone]="sessionBadge().tone"
+				srPrefix="Session:"
+			/>
+			@if (authService.isAuthenticated()) {
+				<ui-status-badge
+					[label]="realtimeBadge().label"
+					[icon]="realtimeBadge().icon"
+					[tone]="realtimeBadge().tone"
+					srPrefix="Realtime:"
+				/>
+			}
+		</div>
+
+		<nav
+			aria-label="Primary"
+			class="flex flex-wrap items-center gap-2 text-sm font-medium"
+		>
+			<a
+				routerLink="/family"
+				routerLinkActive="bg-sky-50 text-sky-900 border-sky-300"
+				class="rounded-md border border-transparent px-3 py-1.5 text-slate-700 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+			>
+				Family Portal
+			</a>
+
+			@if (authService.isAdmin()) {
+				<a
+					routerLink="/admin/plans"
+					routerLinkActive="bg-sky-50 text-sky-900 border-sky-300"
+					class="rounded-md border border-transparent px-3 py-1.5 text-slate-700 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+				>
+					Plans &amp; Autopay
+				</a>
+				<a
+					routerLink="/admin/reconciliation"
+					routerLinkActive="bg-sky-50 text-sky-900 border-sky-300"
+					class="rounded-md border border-transparent px-3 py-1.5 text-slate-700 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+				>
+					Reconciliation
+				</a>
+			}
 		</nav>
+
+		<div class="flex flex-wrap items-center gap-2">
+			<ui-segmented-control
+				ariaLabel="Demo persona switcher"
+				[options]="personaOptions"
+				[selectedValue]="authService.role()"
+				[disabled]="authService.isLoading()"
+				(selectionChange)="handlePersonaChange($event)"
+			/>
+			@if (authService.isAuthenticated()) {
+				<button
+					type="button"
+					(click)="handleSignOut()"
+					class="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+				>
+					Sign Out
+				</button>
+			}
+		</div>
 	</div>
 </header>
 
 <main
 	id="main-content"
 	tabindex="-1"
-	class="mx-auto max-w-6xl px-6 py-10 focus:outline-none"
+	class="mx-auto max-w-6xl space-y-6 px-4 py-8 focus:outline-none sm:px-6"
 >
-	<section
-		aria-labelledby="portal-heading"
-		class="rounded-xl border border-slate-200 bg-white p-8 shadow-xs"
+	<p
+		class="rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-medium text-slate-700"
 	>
-		<h1
-			id="portal-heading"
-			class="text-2xl font-bold tracking-tight text-slate-900"
+		{{ shellSummary() }}
+	</p>
+
+	@if (authService.errorMessage(); as errorMessage) {
+		<div
+			class="rounded-lg border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-900"
+			data-testid="shell-error-banner"
 		>
-			{{ appName() }}
-		</h1>
-		<p class="mt-2 text-base text-slate-700">
-			Education tuition payment plan orchestration and financial
-			reconciliation workspace.
-		</p>
-		<p
-			role="status"
-			class="mt-4 inline-flex items-center rounded-md bg-sky-50 px-3 py-1.5 text-sm font-medium text-sky-900"
-		>
-			{{ statusMessage() }}
-		</p>
-	</section>
+			{{ errorMessage }}
+		</div>
+	}
 
 	<router-outlet />
 </main>

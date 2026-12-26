@@ -27,17 +27,24 @@ const VIEWPORT_AUDIT_CASES: readonly ViewportAuditCase[] = [
 const EXPECTED_SHELL_ARIA_SNAPSHOT = `
 - link "Skip to main content":
   - /url: "#main-content"
+- status: Select Family or Admin to sign in with a demo persona.
+- alert
 - banner:
-  - text: ScholarPay
-  - navigation "Primary": Tuition Payment & Reconciliation Portal
+  - text: "ScholarPay Session: Signed Out"
+  - navigation "Primary":
+    - link "Family Portal":
+      - /url: /family
+  - group "Demo persona switcher":
+    - button "Family" [pressed=false]
+    - button "Admin" [pressed=false]
 - main:
-  - region "ScholarPay":
-    - heading "ScholarPay" [level=1]
-    - paragraph: Education tuition payment plan orchestration and financial reconciliation workspace.
-    - status: Application shell ready for Family and Admin portals.
+  - paragraph: Select Family or Admin to sign in with a demo persona.
+  - region "Family Tuition Portal":
+    - heading "Family Tuition Portal" [level=1]
+    - paragraph: View K-12 and Higher-Ed tuition enrollments, submit idempotent installment payments, manage Autopay, and save tokenized payment methods.
 `;
 
-test.describe('ScholarPay starter shell accessibility and responsiveness', () => {
+test.describe('ScholarPay app shell accessibility, navigation, and responsiveness', () => {
 	test('matches expected Narrator/NVDA ARIA tree snapshot with zero console, page, or HTTP errors', async ({
 		page,
 	}) => {
@@ -62,6 +69,12 @@ test.describe('ScholarPay starter shell accessibility and responsiveness', () =>
 		});
 
 		await page.goto('/');
+		await expect(
+			page.getByRole('heading', {
+				level: 1,
+				name: /family tuition portal/i,
+			})
+		).toBeVisible();
 
 		await expect(page.locator('body')).toMatchAriaSnapshot(
 			EXPECTED_SHELL_ARIA_SNAPSHOT
@@ -86,6 +99,12 @@ test.describe('ScholarPay starter shell accessibility and responsiveness', () =>
 				height: viewport.height,
 			});
 			await page.goto('/');
+			await expect(
+				page.getByRole('heading', {
+					level: 1,
+					name: /family tuition portal/i,
+				})
+			).toBeVisible();
 
 			const hasHorizontalOverflow = await page.evaluate(
 				() =>
@@ -111,8 +130,21 @@ test.describe('ScholarPay starter shell accessibility and responsiveness', () =>
 		await page.goto('/');
 
 		await expect(
-			page.getByRole('heading', { level: 1, name: /scholarpay/i })
+			page.getByRole('heading', {
+				level: 1,
+				name: /family tuition portal/i,
+			})
 		).toBeVisible();
+
+		await page.keyboard.press('Tab');
+		const skipLink = page.getByRole('link', {
+			name: /skip to main content/i,
+		});
+		await expect(skipLink).toBeFocused();
+		const skipLinkOutlineStyle = await skipLink.evaluate(
+			(element) => getComputedStyle(element).outlineStyle
+		);
+		expect(skipLinkOutlineStyle).not.toBe('none');
 
 		const accessibilityResults = await new AxeBuilder({ page })
 			.withTags(WCAG_22_AA_TAGS)
@@ -124,6 +156,12 @@ test.describe('ScholarPay starter shell accessibility and responsiveness', () =>
 		page,
 	}) => {
 		await page.goto('/');
+		await expect(
+			page.getByRole('heading', {
+				level: 1,
+				name: /family tuition portal/i,
+			})
+		).toBeVisible();
 
 		await page.keyboard.press('Tab');
 
@@ -141,5 +179,56 @@ test.describe('ScholarPay starter shell accessibility and responsiveness', () =>
 		await page.keyboard.press('Enter');
 
 		await expect(page.getByRole('main')).toBeFocused();
+	});
+
+	test('switches persona to Admin via mocked demo-token, navigates to Reconciliation, and passes WCAG 2.2 AA', async ({
+		page,
+	}) => {
+		await page.route('**/api/auth/demo-token', async (route) => {
+			await route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({
+					token: 'eyJhbGciOiJIUzI1NiJ9.admin-e2e.sig',
+					role: 'Admin',
+					userId: 'USER-ADMIN-E2E',
+					displayName: 'Morgan Taylor (Ops Admin)',
+					email: 'morgan.taylor@scholarpay.edu',
+					expiresAtUtc: '2026-12-26T00:00:00Z',
+				}),
+			});
+		});
+
+		await page.route('**/hubs/payments**', async (route) => {
+			await route.abort();
+		});
+
+		await page.goto('/');
+		await expect(
+			page.getByRole('heading', {
+				level: 1,
+				name: /family tuition portal/i,
+			})
+		).toBeVisible();
+
+		await page.getByRole('button', { name: 'Admin' }).click();
+
+		await expect(
+			page.getByRole('heading', {
+				level: 1,
+				name: /chaos simulator & reconciliation hub/i,
+			})
+		).toBeVisible();
+		await expect(
+			page.getByRole('link', { name: /plans & autopay/i })
+		).toBeVisible();
+		await expect(
+			page.getByRole('link', { name: /reconciliation/i })
+		).toBeVisible();
+
+		const accessibilityResults = await new AxeBuilder({ page })
+			.withTags(WCAG_22_AA_TAGS)
+			.analyze();
+		expect(accessibilityResults.violations).toEqual([]);
 	});
 });
