@@ -35,16 +35,17 @@ jobs:
 
       - name: Run Unit Tests (with Coverage Gate & TRX)
         run: |
+          rm -rf TestResults/unit
           dotnet test tests/ScholarPay.UnitTests/ScholarPay.UnitTests.csproj -c Release --no-build \
-            --results-directory TestResults \
-            --logger "trx;LogFileName=unit-tests.trx" \
-            /p:CollectCoverage=true \
-            /p:CoverletOutputFormat="json%2ccobertura" \
-            /p:CoverletOutput="../../TestResults/unit-coverage" \
-            /p:Include="[ScholarPay.*]*" \
-            /p:Threshold=38 \
-            /p:ThresholdType=line \
-            /p:ThresholdStat=total
+            --settings coverlet.runsettings \
+            --collect:"XPlat Code Coverage" \
+            --results-directory TestResults/unit \
+            --logger "trx;LogFileName=unit-tests.trx"
+          python3 scripts/check-backend-coverage.py \
+            --title "Backend Unit Coverage" \
+            --inputs "TestResults/unit/**/coverage.cobertura.xml" \
+            --min-line 38 \
+            --require-modules ScholarPay.Shared ScholarPay.Billing.Api ScholarPay.Gateway.Mock ScholarPay.Payments.Worker ScholarPay.Reconciliation.Api
 
       - name: Run Architecture Boundary Tests (NetArchTest)
         run: |
@@ -54,43 +55,30 @@ jobs:
 
       - name: Run Integration Tests (Merged Coverage & TRX)
         run: |
+          rm -rf TestResults/integration
           dotnet test tests/ScholarPay.IntegrationTests/ScholarPay.IntegrationTests.csproj -c Release --no-build \
-            --results-directory TestResults \
-            --logger "trx;LogFileName=integration-tests.trx" \
-            /p:CollectCoverage=true \
-            /p:MergeWith="../../TestResults/unit-coverage.json" \
-            /p:CoverletOutputFormat=cobertura \
-            /p:CoverletOutput="../../TestResults/merged-coverage.cobertura.xml" \
-            /p:Include="[ScholarPay.*]*" \
-            /p:Threshold=80 \
-            /p:ThresholdType=line \
-            /p:ThresholdStat=total
+            --settings coverlet.runsettings \
+            --collect:"XPlat Code Coverage" \
+            --results-directory TestResults/integration \
+            --logger "trx;LogFileName=integration-tests.trx"
+          python3 scripts/check-backend-coverage.py \
+            --title "Backend Code Coverage Summary (Unit + Integration)" \
+            --inputs "TestResults/unit/**/coverage.cobertura.xml" "TestResults/integration/**/coverage.cobertura.xml" \
+            --min-line 80 \
+            --require-modules ScholarPay.Shared ScholarPay.Billing.Api ScholarPay.Gateway.Mock ScholarPay.Payments.Worker ScholarPay.Reconciliation.Api \
+            --output "TestResults/merged-coverage.cobertura.xml" \
+            --summary-file "$GITHUB_STEP_SUMMARY"
 
-      - name: Publish Backend Coverage Summary
-        if: always()
+      - name: Publish Fallback Unit Coverage Summary on Failure
+        if: failure()
         run: |
-          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
-          import os, xml.etree.ElementTree as ET
-          path = "TestResults/merged-coverage.cobertura.xml"
-          if not os.path.exists(path):
-              path = "TestResults/unit-coverage.cobertura.xml"
-          if not os.path.exists(path):
-              print("## Backend Coverage\n\nNo coverage report generated.")
-              raise SystemExit(0)
-          root = ET.parse(path).getroot()
-          line_rate = float(root.attrib.get("line-rate", 0)) * 100
-          branch_rate = float(root.attrib.get("branch-rate", 0)) * 100
-          print("## Backend Code Coverage Summary\n")
-          print(f"- **Total Line Coverage:** {line_rate:.2f}%")
-          print(f"- **Total Branch Coverage:** {branch_rate:.2f}%\n")
-          print("| Assembly | Line % | Branch % |")
-          print("| :--- | ---: | ---: |")
-          for pkg in root.findall("./packages/package"):
-              name = pkg.attrib.get("name", "unknown")
-              lr = float(pkg.attrib.get("line-rate", 0)) * 100
-              br = float(pkg.attrib.get("branch-rate", 0)) * 100
-              print(f"| `{name}` | {lr:.2f}% | {br:.2f}% |")
-          PY
+          if [ ! -f TestResults/merged-coverage.cobertura.xml ] && find TestResults/unit -name "coverage.cobertura.xml" | grep -q .; then
+            python3 scripts/check-backend-coverage.py \
+              --title "Backend Unit Coverage (Partial Run)" \
+              --inputs "TestResults/unit/**/coverage.cobertura.xml" \
+              --min-line 0 \
+              --summary-file "$GITHUB_STEP_SUMMARY" || true
+          fi
 
       - name: Upload Backend Test & Coverage Artifacts
         if: always()
