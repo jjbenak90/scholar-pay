@@ -13,7 +13,7 @@ const PERSONA_OPTIONS: readonly SegmentedOption<'Family' | 'Admin'>[] = [
 ];
 
 describe('SegmentedControlComponent (net-new accessible-ui-primitives candidate)', () => {
-	it('renders named group, reflects aria-pressed, and emits selectionChange on click', async () => {
+	it('renders named group, reflects aria-current="true" only on active option, and emits selectionChange on click', async () => {
 		const user = userEvent.setup();
 		const onSelect = vi.fn();
 
@@ -35,8 +35,10 @@ describe('SegmentedControlComponent (net-new accessible-ui-primitives candidate)
 		const familyBtn = screen.getByRole('button', { name: 'Family' });
 		const adminBtn = screen.getByRole('button', { name: 'Admin' });
 
-		expect(familyBtn).toHaveAttribute('aria-pressed', 'true');
-		expect(adminBtn).toHaveAttribute('aria-pressed', 'false');
+		expect(familyBtn).toHaveAttribute('aria-current', 'true');
+		expect(familyBtn).not.toHaveAttribute('aria-pressed');
+		expect(adminBtn).not.toHaveAttribute('aria-current');
+		expect(adminBtn).not.toHaveAttribute('aria-pressed');
 
 		await user.click(adminBtn);
 		expect(onSelect).toHaveBeenCalledWith('Admin');

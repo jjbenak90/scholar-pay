@@ -78,12 +78,14 @@
 			}
 		</nav>
 
-		<div class="flex flex-wrap items-center gap-2">
+		<div
+			class="flex flex-wrap items-center gap-2"
+			[attr.aria-busy]="authService.isLoading() ? 'true' : null"
+		>
 			<ui-segmented-control
 				ariaLabel="Demo persona switcher"
 				[options]="personaOptions"
 				[selectedValue]="authService.role()"
-				[disabled]="authService.isLoading()"
 				(selectionChange)="handlePersonaChange($event)"
 			/>
 			@if (authService.isAuthenticated()) {

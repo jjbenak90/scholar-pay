@@ -1,6 +1,7 @@
 import {
 	ChangeDetectionStrategy,
 	Component,
+	DestroyRef,
 	computed,
 	effect,
 	inject,
@@ -48,6 +49,7 @@ const REALTIME_BADGE_MAP: Readonly<
 } as const;
 
 const MAIN_CONTENT_ID = 'main-content' as const;
+const PERSONA_ANNOUNCE_DELAY_MS = 150 as const;
 const DEFAULT_STATUS_MESSAGE =
 	'Select Family or Admin to sign in with a demo persona.';
 
@@ -68,6 +70,8 @@ export class App {
 	protected readonly realtimeService = inject(PaymentRealtimeService);
 	protected readonly announcer = inject(LiveAnnouncerService);
 	private readonly router = inject(Router);
+	private readonly destroyRef = inject(DestroyRef);
+	private personaAnnounceTimer: ReturnType<typeof setTimeout> | null = null;
 
 	protected readonly appName = signal('ScholarPay');
 	protected readonly personaOptions = PERSONA_OPTIONS;
@@ -97,6 +101,12 @@ export class App {
 
 	constructor() {
 		this.announcer.announce(DEFAULT_STATUS_MESSAGE, 'polite');
+		this.destroyRef.onDestroy(() => {
+			if (this.personaAnnounceTimer !== null) {
+				clearTimeout(this.personaAnnounceTimer);
+				this.personaAnnounceTimer = null;
+			}
+		});
 		effect(() => {
 			if (this.authService.session()) {
 				void this.realtimeService.connect();
@@ -118,15 +128,24 @@ export class App {
 	}
 
 	protected handlePersonaChange(role: UserRole): void {
+		if (this.authService.isLoading()) {
+			return;
+		}
 		this.authService.switchPersona(role).subscribe({
 			next: (session) => {
 				const destination =
 					role === 'Admin' ? '/admin/reconciliation' : '/family';
 				void this.router.navigateByUrl(destination);
-				this.announcer.announce(
-					`Signed in as ${session.displayName} (${session.role}).`,
-					'polite'
-				);
+				if (this.personaAnnounceTimer !== null) {
+					clearTimeout(this.personaAnnounceTimer);
+				}
+				this.personaAnnounceTimer = setTimeout(() => {
+					this.personaAnnounceTimer = null;
+					this.announcer.announce(
+						`Signed in as ${session.displayName} (${session.role}).`,
+						'polite'
+					);
+				}, PERSONA_ANNOUNCE_DELAY_MS);
 			},
 			error: () => {
 				const message =

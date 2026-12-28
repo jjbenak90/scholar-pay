@@ -18,10 +18,11 @@ const BASE_BUTTON_CLASSES =
 	'rounded-md border px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-50';
 
 /**
- * Net-new domain-agnostic accessible segmented toggle-button group primitive.
- * Implements WAI-ARIA `role="group"` with native `<button type="button" aria-pressed>`
- * controls (standard Tab / Shift+Tab focus traversal and Enter / Space activation,
- * without custom arrow-key hijacking) and WCAG 1.4.10 responsive wrapping.
+ * Net-new domain-agnostic accessible segmented button-group primitive for mutually-exclusive options.
+ * Implements WAI-ARIA `role="group"` with native `<button type="button">` controls and
+ * `aria-current="true"` on the active option (omitted on inactive options so screen readers
+ * like NVDA announce `"button"` / `"button current"` instead of jarring `"not pressed"` chatter),
+ * standard Tab / Shift+Tab focus traversal and Enter / Space activation, and WCAG 1.4.10 wrapping.
  * Staged for extraction to `@jjbenak/accessible-ui-primitives` at the end of Phase 5.
  */
 @Component({
@@ -38,7 +39,9 @@ const BASE_BUTTON_CLASSES =
 				<button
 					type="button"
 					[disabled]="disabled()"
-					[attr.aria-pressed]="selectedValue() === option.value"
+					[attr.aria-current]="
+						selectedValue() === option.value ? 'true' : null
+					"
 					[class]="getButtonClasses(option.value)"
 					(click)="handleSelect(option.value)"
 				>

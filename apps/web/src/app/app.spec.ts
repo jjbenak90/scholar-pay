@@ -148,10 +148,13 @@ describe('App shell', () => {
 		expect(
 			screen.getByRole('link', { name: /reconciliation/i })
 		).toBeInTheDocument();
-		expect(screen.getByRole('status')).toHaveTextContent(
-			/signed in as morgan taylor/i
-		);
-		expect(adminButton).toHaveAttribute('aria-pressed', 'true');
+		await vi.waitFor(() => {
+			fixture.detectChanges();
+			expect(screen.getByRole('status')).toHaveTextContent(
+				/signed in as morgan taylor/i
+			);
+		});
+		expect(adminButton).toHaveAttribute('aria-current', 'true');
 
 		const signOutButton = screen.getByRole('button', { name: /sign out/i });
 		await user.click(signOutButton);
@@ -196,9 +199,12 @@ describe('App shell', () => {
 		expect(
 			screen.queryByRole('link', { name: /reconciliation/i })
 		).not.toBeInTheDocument();
-		expect(screen.getByRole('status')).toHaveTextContent(
-			/signed in as alex rivera|loaded 0 tuition enrollments/i
-		);
+		await vi.waitFor(() => {
+			fixture.detectChanges();
+			expect(screen.getByRole('status')).toHaveTextContent(
+				/signed in as alex rivera|loaded 0 tuition enrollments/i
+			);
+		});
 	});
 
 	it('announces persona-switch errors once via the assertive live region without duplicate role="alert" on the visual banner', async () => {

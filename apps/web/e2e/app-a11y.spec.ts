@@ -35,8 +35,8 @@ const EXPECTED_SHELL_ARIA_SNAPSHOT = `
     - link "Family Portal":
       - /url: /family
   - group "Demo persona switcher":
-    - button "Family" [pressed=false]
-    - button "Admin" [pressed=false]
+    - button "Family"
+    - button "Admin"
 - main:
   - paragraph: Select Family or Admin to sign in with a demo persona.
   - region "Family Tuition Portal":

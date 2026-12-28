@@ -1,5 +1,6 @@
 import type { Routes } from '@angular/router';
 import { adminGuard } from './core/guards/admin.guard';
+import { AdminPlansComponent } from './features/admin/admin-plans/admin-plans.component';
 import { FamilyPortalComponent } from './features/family/family-portal/family-portal.component';
 import { PortalPlaceholderComponent } from './shared/components/portal-placeholder.component';
 
@@ -16,12 +17,7 @@ export const routes: Routes = [
 	{
 		path: 'admin/plans',
 		canActivate: [adminGuard],
-		component: PortalPlaceholderComponent,
-		data: {
-			heading: 'Admin Plans & Autopay Operations',
-			description:
-				'Configure K-12 and Higher-Ed payment plan templates and trigger on-demand Autopay batch sweeps.',
-		},
+		component: AdminPlansComponent,
 	},
 	{
 		path: 'admin/reconciliation',

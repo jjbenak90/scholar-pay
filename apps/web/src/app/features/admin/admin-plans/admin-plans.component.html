@@ -1,0 +1,561 @@
+<div class="space-y-6">
+	<section
+		aria-labelledby="admin-plans-heading"
+		class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8"
+	>
+		<div class="flex flex-wrap items-start justify-between gap-4">
+			<div>
+				<h1
+					id="admin-plans-heading"
+					class="text-2xl font-bold tracking-tight text-slate-900"
+				>
+					Admin Plans &amp; Autopay Operations
+				</h1>
+				<p class="mt-2 text-base text-slate-700">
+					Configure K-12 and Higher-Ed USD tuition payment plan
+					templates (integer-cent arithmetic) and trigger idempotent
+					Autopay batch sweeps.
+				</p>
+			</div>
+
+			<button
+				type="button"
+				[attr.aria-busy]="isLoading() ? 'true' : null"
+				(click)="handleRefresh()"
+				[class]="
+					isLoading()
+						? 'cursor-wait rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-800 opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+						: 'rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+				"
+			>
+				Refresh Plans
+			</button>
+		</div>
+	</section>
+
+	@if (loadErrorMessage(); as loadError) {
+		<div
+			class="rounded-lg border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-950"
+			data-testid="admin-plans-load-error"
+		>
+			{{ loadError }}
+		</div>
+	}
+
+	<section
+		aria-labelledby="autopay-ops-heading"
+		class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs"
+	>
+		<div class="flex flex-wrap items-start justify-between gap-4">
+			<div class="max-w-2xl">
+				<h2
+					id="autopay-ops-heading"
+					class="text-lg font-semibold text-slate-900"
+				>
+					Autopay Batch Sweep
+				</h2>
+				<p class="mt-1 text-sm text-slate-600">
+					Queues every
+					<code class="font-mono text-xs">Due</code> installment on
+					Autopay-enabled enrollments with a saved tokenized payment
+					method using deterministic keys (<code
+						class="font-mono text-xs"
+						>autopay-&#123;enrollmentId&#125;-inst-&#123;n&#125;</code
+					>) so re-running never double-charges.
+				</p>
+			</div>
+
+			<button
+				type="button"
+				[attr.aria-busy]="isRunningAutopay() ? 'true' : null"
+				(click)="handleRunAutopayBatch()"
+				[class]="
+					isRunningAutopay()
+						? 'shrink-0 cursor-wait rounded-md border border-slate-900 bg-slate-900 px-4 py-2 text-sm font-semibold text-white opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+						: 'shrink-0 rounded-md border border-slate-900 bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+				"
+			>
+				Run Autopay Batch Sweep
+			</button>
+		</div>
+
+		@if (autopayErrorMessage(); as autopayError) {
+			<div
+				class="mt-4 rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-950"
+				data-testid="autopay-error-banner"
+			>
+				{{ autopayError }}
+			</div>
+		}
+
+		@if (autopayResult(); as result) {
+			<div
+				class="mt-4 rounded-lg border border-emerald-300 bg-emerald-50 p-4"
+				data-testid="autopay-result-panel"
+			>
+				<p class="text-sm font-semibold text-emerald-950">
+					Latest Autopay Sweep Result
+				</p>
+				<ul class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+					<li
+						class="rounded-md border border-emerald-200 bg-white px-3.5 py-2.5"
+					>
+						<span role="none" class="sr-only">
+							Queued Payments: {{ result.queuedCount }}
+						</span>
+						<span
+							aria-hidden="true"
+							class="block text-xs font-medium text-slate-600"
+						>
+							Queued Payments
+						</span>
+						<span
+							aria-hidden="true"
+							class="mt-0.5 block text-lg font-bold text-emerald-900"
+						>
+							{{ result.queuedCount }}
+						</span>
+					</li>
+					<li
+						class="rounded-md border border-emerald-200 bg-white px-3.5 py-2.5"
+					>
+						<span role="none" class="sr-only">
+							Skipped Installments: {{ result.skippedCount }}
+						</span>
+						<span
+							aria-hidden="true"
+							class="block text-xs font-medium text-slate-600"
+						>
+							Skipped Installments
+						</span>
+						<span
+							aria-hidden="true"
+							class="mt-0.5 block text-lg font-bold text-slate-900"
+						>
+							{{ result.skippedCount }}
+						</span>
+					</li>
+				</ul>
+				@if (result.paymentIds.length > 0) {
+					<p class="mt-3 text-xs text-emerald-950">
+						Queued payment IDs:
+						<span class="font-mono font-semibold">
+							{{ result.paymentIds.join(', ') }}
+						</span>
+					</p>
+				}
+			</div>
+		}
+	</section>
+
+	<div class="grid grid-cols-1 gap-6 lg:grid-cols-5">
+		<section
+			aria-labelledby="plan-templates-heading"
+			class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-3"
+		>
+			<div class="flex flex-wrap items-center justify-between gap-3">
+				<h2
+					id="plan-templates-heading"
+					class="text-lg font-semibold text-slate-900"
+				>
+					Configured Plan Templates
+				</h2>
+
+				<ui-segmented-control
+					ariaLabel="Filter plans by institution type"
+					[options]="filterOptions"
+					[selectedValue]="selectedTypeFilter()"
+					(selectionChange)="handleFilterChange($event)"
+				/>
+			</div>
+
+			@if (isLoading() && plans().length === 0) {
+				<p class="mt-4 text-sm text-slate-600">
+					Loading payment plan templates…
+				</p>
+			} @else if (filteredPlans().length === 0) {
+				<p class="mt-4 text-sm text-slate-600">
+					No payment plan templates match the selected institution
+					filter.
+				</p>
+			} @else {
+				<div class="mt-4 overflow-x-auto">
+					<table
+						class="min-w-full divide-y divide-slate-200 text-left text-sm"
+					>
+						<caption class="sr-only">
+							Configured K-12 and Higher-Ed payment plan templates
+						</caption>
+						<thead class="bg-slate-50 text-slate-700">
+							<tr>
+								<th scope="col" class="px-3 py-2 font-semibold">
+									Plan
+								</th>
+								<th scope="col" class="px-3 py-2 font-semibold">
+									Institution
+								</th>
+								<th scope="col" class="px-3 py-2 font-semibold">
+									Tuition &amp; Fee
+								</th>
+								<th scope="col" class="px-3 py-2 font-semibold">
+									Schedule
+								</th>
+								<th scope="col" class="px-3 py-2 font-semibold">
+									Autopay
+								</th>
+							</tr>
+						</thead>
+						<tbody class="divide-y divide-slate-200 bg-white">
+							@for (plan of filteredPlans(); track plan.id) {
+								@let inst = getInstitution(plan.institutionId);
+								<tr>
+									<td class="px-3 py-3 align-top">
+										<div
+											class="font-semibold text-slate-900"
+										>
+											{{ plan.name }}
+										</div>
+										<div
+											class="font-mono text-xs text-slate-500"
+										>
+											{{ plan.id }}
+										</div>
+										@if (plan.description) {
+											<p
+												class="mt-1 text-xs text-slate-600"
+											>
+												{{ plan.description }}
+											</p>
+										}
+									</td>
+									<td class="px-3 py-3 align-top">
+										<div class="font-medium text-slate-800">
+											{{
+												inst?.name ?? plan.institutionId
+											}}
+										</div>
+										<div class="mt-1">
+											<ui-status-badge
+												[label]="
+													getInstitutionTypeLabel(
+														inst?.institutionType
+													)
+												"
+												[icon]="
+													inst?.institutionType ===
+													'K12'
+														? '■'
+														: '◆'
+												"
+												[tone]="
+													inst?.institutionType ===
+													'K12'
+														? 'info'
+														: 'accent'
+												"
+											/>
+										</div>
+									</td>
+									<td class="px-3 py-3 align-top">
+										<div
+											class="font-semibold text-slate-900"
+										>
+											{{ plan.totalTuitionCents | cents }}
+										</div>
+										<div class="text-xs text-slate-600">
+											Fee:
+											{{
+												plan.enrollmentFeeCents | cents
+											}}
+										</div>
+									</td>
+									<td
+										class="px-3 py-3 align-top text-slate-700"
+									>
+										{{ plan.installmentCount }}
+										{{
+											plan.installmentCount === 1
+												? 'payment'
+												: 'payments'
+										}}
+									</td>
+									<td class="px-3 py-3 align-top">
+										<ui-status-badge
+											[label]="
+												plan.allowAutopay
+													? 'Allowed'
+													: 'Manual Only'
+											"
+											[icon]="
+												plan.allowAutopay ? '✓' : '−'
+											"
+											[tone]="
+												plan.allowAutopay
+													? 'success'
+													: 'neutral'
+											"
+										/>
+									</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+			}
+		</section>
+
+		<section
+			aria-labelledby="create-plan-heading"
+			class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-2"
+		>
+			<h2
+				id="create-plan-heading"
+				class="text-lg font-semibold text-slate-900"
+			>
+				Create Plan Template
+			</h2>
+			<p class="mt-1 text-sm text-slate-600">
+				Amounts are converted to exact integer cents before submission.
+			</p>
+
+			<form
+				[formGroup]="planForm"
+				(ngSubmit)="handleCreatePlan()"
+				class="mt-4 space-y-4"
+			>
+				<div>
+					<label
+						for="plan-institution"
+						class="block text-sm font-medium text-slate-800"
+					>
+						Institution
+					</label>
+					<select
+						id="plan-institution"
+						formControlName="institutionId"
+						class="mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+					>
+						@for (inst of institutions(); track inst.id) {
+							<option [value]="inst.id">
+								{{ inst.name }} ({{
+									getInstitutionTypeLabel(
+										inst.institutionType
+									)
+								}})
+							</option>
+						}
+					</select>
+				</div>
+
+				<div>
+					<label
+						for="plan-name"
+						class="block text-sm font-medium text-slate-800"
+					>
+						Plan Name
+					</label>
+					<input
+						id="plan-name"
+						type="text"
+						placeholder="e.g., Spring 2027 6-Month Plan"
+						formControlName="name"
+						[attr.aria-invalid]="isNameInvalid() ? 'true' : null"
+						[attr.aria-describedby]="
+							isNameInvalid() ? 'plan-name-error' : null
+						"
+						[class]="
+							isNameInvalid()
+								? 'mt-1 block w-full rounded-md border border-rose-600 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+								: 'mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+						"
+					/>
+					@if (isNameInvalid()) {
+						<p
+							id="plan-name-error"
+							class="mt-1 text-xs font-medium text-rose-800"
+						>
+							Plan name is required.
+						</p>
+					}
+				</div>
+
+				<div>
+					<label
+						for="plan-description"
+						class="block text-sm font-medium text-slate-800"
+					>
+						Description (optional)
+					</label>
+					<input
+						id="plan-description"
+						type="text"
+						placeholder="Monthly equal installments with zero interest"
+						formControlName="description"
+						class="mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+					/>
+				</div>
+
+				<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+					<div>
+						<label
+							for="plan-tuition"
+							class="block text-sm font-medium text-slate-800"
+						>
+							Total Tuition (USD)
+						</label>
+						<input
+							id="plan-tuition"
+							type="text"
+							inputmode="decimal"
+							placeholder="8400.00"
+							formControlName="totalTuitionDollars"
+							[attr.aria-invalid]="
+								isTuitionInvalid() ? 'true' : null
+							"
+							[attr.aria-describedby]="
+								isTuitionInvalid() ? 'plan-tuition-error' : null
+							"
+							[class]="
+								isTuitionInvalid()
+									? 'mt-1 block w-full rounded-md border border-rose-600 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+									: 'mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+							"
+						/>
+						@if (isTuitionInvalid()) {
+							<p
+								id="plan-tuition-error"
+								class="mt-1 text-xs font-medium text-rose-800"
+							>
+								Enter a USD amount greater than $0.00 (up to 2
+								decimals).
+							</p>
+						}
+					</div>
+
+					<div>
+						<label
+							for="plan-fee"
+							class="block text-sm font-medium text-slate-800"
+						>
+							Enrollment Fee (USD)
+						</label>
+						<input
+							id="plan-fee"
+							type="text"
+							inputmode="decimal"
+							placeholder="45.00"
+							formControlName="enrollmentFeeDollars"
+							[attr.aria-invalid]="isFeeInvalid() ? 'true' : null"
+							[attr.aria-describedby]="
+								isFeeInvalid() ? 'plan-fee-error' : null
+							"
+							[class]="
+								isFeeInvalid()
+									? 'mt-1 block w-full rounded-md border border-rose-600 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+									: 'mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+							"
+						/>
+						@if (isFeeInvalid()) {
+							<p
+								id="plan-fee-error"
+								class="mt-1 text-xs font-medium text-rose-800"
+							>
+								Enter a valid non-negative USD fee.
+							</p>
+						}
+					</div>
+				</div>
+
+				<div>
+					<label
+						for="plan-installments"
+						class="block text-sm font-medium text-slate-800"
+					>
+						Installment Count ({{ minInstallments }}–{{
+							maxInstallments
+						}})
+					</label>
+					<input
+						id="plan-installments"
+						type="number"
+						[min]="minInstallments"
+						[max]="maxInstallments"
+						formControlName="installmentCount"
+						[attr.aria-invalid]="
+							isInstallmentCountInvalid() ? 'true' : null
+						"
+						[attr.aria-describedby]="
+							isInstallmentCountInvalid()
+								? 'plan-installments-error'
+								: null
+						"
+						[class]="
+							isInstallmentCountInvalid()
+								? 'mt-1 block w-full rounded-md border border-rose-600 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+								: 'mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+						"
+					/>
+					@if (isInstallmentCountInvalid()) {
+						<p
+							id="plan-installments-error"
+							class="mt-1 text-xs font-medium text-rose-800"
+						>
+							Enter a whole number between
+							{{ minInstallments }} and {{ maxInstallments }}.
+						</p>
+					}
+				</div>
+
+				<div class="rounded-lg border border-slate-200 bg-slate-50 p-3">
+					<ui-toggle-switch
+						id="plan-allow-autopay"
+						label="Allow Autopay enrollment"
+						hint="Permits families to opt into scheduled Autopay sweeps for this template."
+						[checked]="allowAutopay()"
+						(checkedChange)="handleAllowAutopayToggle($event)"
+					/>
+				</div>
+
+				@if (previewSummary(); as preview) {
+					<div
+						class="rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-xs text-sky-950"
+					>
+						Total:
+						<strong>{{ preview.totalCents | cents }}</strong> ·
+						Approx.
+						<strong>{{
+							preview.perInstallmentCents | cents
+						}}</strong>
+						× {{ preview.installmentCount }} installments
+						@if (preview.remainderCents > 0) {
+							(+{{ preview.remainderCents | cents }} on final
+							installment)
+						}
+					</div>
+				}
+
+				@if (createErrorMessage(); as createError) {
+					<div
+						class="rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-950"
+						data-testid="create-plan-error-banner"
+					>
+						{{ createError }}
+					</div>
+				}
+
+				<button
+					type="submit"
+					[disabled]="institutions().length === 0"
+					[attr.aria-busy]="isCreatingPlan() ? 'true' : null"
+					[class]="
+						isCreatingPlan()
+							? 'w-full cursor-wait rounded-md border border-slate-900 bg-slate-900 px-4 py-2 text-sm font-semibold text-white opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-50'
+							: 'w-full rounded-md border border-slate-900 bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-50'
+					"
+				>
+					Create Plan Template
+				</button>
+			</form>
+		</section>
+	</div>
+</div>
