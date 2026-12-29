@@ -27,10 +27,15 @@ import type {
 	ReconciliationSweepResponse,
 } from '../../../core/models/domain.models';
 import { LiveAnnouncerService } from '../../../core/services/live-announcer.service';
-import { ReconciliationApiService } from '../../../core/services/reconciliation-api.service';
 import {
+	ReconciliationApiService,
+	type ReconciliationExceptionFilters,
+} from '../../../core/services/reconciliation-api.service';
+import {
+	SegmentedControlComponent,
 	StatusBadgeComponent,
 	ToggleSwitchComponent,
+	type SegmentedOption,
 } from '../../../primitives';
 import { CentsPipe, formatCents } from '../../../shared/pipes/cents.pipe';
 
@@ -39,6 +44,17 @@ export const LATENCY_STEP_MS = 250 as const;
 export const DRIFT_SLIDER_MAX_ABS_CENTS = 10_000 as const;
 export const DRIFT_SLIDER_STEP_CENTS = 50 as const;
 export const SWEEP_DEFAULT_GRACE_SECONDS = 0 as const;
+
+export type ExceptionStatusFilter = 'ALL' | ReconciliationExceptionStatus;
+
+export const EXCEPTION_STATUS_FILTER_OPTIONS: readonly SegmentedOption<ExceptionStatusFilter>[] =
+	[
+		{ value: 'ALL', label: 'All' },
+		{ value: 'Open', label: 'Open' },
+		{ value: 'Replayed', label: 'Replayed' },
+		{ value: 'Resolved', label: 'Resolved' },
+		{ value: 'Dismissed', label: 'Dismissed' },
+	] as const;
 
 export const EXCEPTION_TYPE_ORDER: readonly ReconciliationExceptionType[] = [
 	'MISSING_SETTLEMENT',
@@ -166,7 +182,12 @@ function areChaosSettingsEqual(a: ChaosSettings, b: ChaosSettings): boolean {
 @Component({
 	selector: 'app-chaos-reconciliation-hub',
 	standalone: true,
-	imports: [StatusBadgeComponent, ToggleSwitchComponent, CentsPipe],
+	imports: [
+		SegmentedControlComponent,
+		StatusBadgeComponent,
+		ToggleSwitchComponent,
+		CentsPipe,
+	],
 	templateUrl: './chaos-reconciliation-hub.component.html',
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -183,6 +204,7 @@ export class ChaosReconciliationHubComponent {
 	protected readonly driftSliderStep = DRIFT_SLIDER_STEP_CENTS;
 	protected readonly presets = CHAOS_PRESETS;
 	protected readonly exceptionTypeOrder = EXCEPTION_TYPE_ORDER;
+	protected readonly statusFilterOptions = EXCEPTION_STATUS_FILTER_OPTIONS;
 
 	protected readonly failureRateHint = FAILURE_RATE_HINT;
 	protected readonly latencyHint = LATENCY_HINT;
@@ -206,7 +228,14 @@ export class ChaosReconciliationHubComponent {
 		readonly ReconciliationExceptionRecord[]
 	>([]);
 
+	protected readonly statusFilter = signal<ExceptionStatusFilter>('ALL');
+	protected readonly typeFilter = signal<ReconciliationExceptionType | ''>(
+		''
+	);
+	protected readonly paymentIdFilter = signal('');
+
 	protected readonly isLoading = signal(false);
+	protected readonly isLoadingExceptions = signal(false);
 	protected readonly isSavingChaos = signal(false);
 	protected readonly isResettingChaos = signal(false);
 	protected readonly isRunningSweep = signal(false);
@@ -214,6 +243,7 @@ export class ChaosReconciliationHubComponent {
 	protected readonly loadErrorMessage = signal<string | null>(null);
 	protected readonly chaosErrorMessage = signal<string | null>(null);
 	protected readonly sweepErrorMessage = signal<string | null>(null);
+	protected readonly exceptionsErrorMessage = signal<string | null>(null);
 
 	protected readonly chaosActive = computed(() =>
 		isChaosActive(this.activeChaos())
@@ -243,6 +273,13 @@ export class ChaosReconciliationHubComponent {
 		const prefix = drift > 0 ? '+' : '-';
 		return `${prefix}${formatCents(Math.abs(drift))}`;
 	});
+
+	protected readonly hasActiveFilters = computed(
+		() =>
+			this.statusFilter() !== 'ALL' ||
+			this.typeFilter() !== '' ||
+			this.paymentIdFilter().trim().length > 0
+	);
 
 	constructor() {
 		this.loadHubData();
@@ -403,6 +440,85 @@ export class ChaosReconciliationHubComponent {
 			});
 	}
 
+	protected handleStatusFilterChange(nextStatus: ExceptionStatusFilter): void {
+		this.statusFilter.set(nextStatus);
+		this.fetchFilteredExceptions(true);
+	}
+
+	protected handleTypeFilterChange(event: Event): void {
+		const nextType = (event.target as HTMLSelectElement).value as
+			| ReconciliationExceptionType
+			| '';
+		this.typeFilter.set(nextType);
+		this.fetchFilteredExceptions(true);
+	}
+
+	protected handlePaymentIdInput(event: Event): void {
+		this.paymentIdFilter.set((event.target as HTMLInputElement).value);
+	}
+
+	protected handleApplyFilters(event: Event): void {
+		event.preventDefault();
+		if (this.isLoadingExceptions()) {
+			return;
+		}
+		this.fetchFilteredExceptions(true);
+	}
+
+	protected handleClearFilters(): void {
+		if (this.isLoadingExceptions()) {
+			return;
+		}
+		this.statusFilter.set('ALL');
+		this.typeFilter.set('');
+		this.paymentIdFilter.set('');
+		this.fetchFilteredExceptions(true);
+	}
+
+	private buildCurrentFilters(): ReconciliationExceptionFilters {
+		const status = this.statusFilter();
+		return {
+			status: status === 'ALL' ? '' : status,
+			exceptionType: this.typeFilter(),
+			paymentId: this.paymentIdFilter().trim(),
+		};
+	}
+
+	private fetchFilteredExceptions(announceCount: boolean): void {
+		this.isLoadingExceptions.set(true);
+		this.exceptionsErrorMessage.set(null);
+
+		this.reconciliationApi
+			.getExceptions(this.buildCurrentFilters())
+			.pipe(takeUntilDestroyed(this.destroyRef))
+			.subscribe({
+				next: (records) => {
+					this.exceptions.set(records);
+					this.isLoadingExceptions.set(false);
+					if (announceCount) {
+						const noun = pluralize(
+							records.length,
+							'reconciliation exception',
+							'reconciliation exceptions'
+						);
+						this.announcer.announce(
+							`Showing ${records.length} ${noun}.`,
+							'polite'
+						);
+					}
+				},
+				error: (error: unknown) => {
+					const msg = extractApiErrorMessage(
+						error,
+						'Unable to load reconciliation exceptions.'
+					);
+					this.isLoadingExceptions.set(false);
+					this.exceptionsErrorMessage.set(msg);
+					this.announcer.announce(msg, 'assertive');
+				},
+			});
+	}
+
 	private persistChaosSettings(
 		settings: ChaosSettings,
 		successMessage: string
@@ -434,7 +550,7 @@ export class ChaosReconciliationHubComponent {
 
 	private refreshExceptions(): void {
 		this.reconciliationApi
-			.getExceptions()
+			.getExceptions(this.buildCurrentFilters())
 			.pipe(takeUntilDestroyed(this.destroyRef))
 			.subscribe({
 				next: (records) => {
@@ -453,7 +569,9 @@ export class ChaosReconciliationHubComponent {
 		forkJoin({
 			chaos: this.reconciliationApi.getChaosSettings(),
 			summary: this.reconciliationApi.getSummary(),
-			exceptions: this.reconciliationApi.getExceptions(),
+			exceptions: this.reconciliationApi.getExceptions(
+				this.buildCurrentFilters()
+			),
 		})
 			.pipe(takeUntilDestroyed(this.destroyRef))
 			.subscribe({

@@ -494,4 +494,79 @@ describe('ChaosReconciliationHubComponent', () => {
 			await screen.findByTestId('chaos-error-banner')
 		).toHaveTextContent(/reset rejected/i);
 	});
+
+	it('filters the exception queue by status, type, and payment ID, clears filters, and surfaces filter errors inline', async () => {
+		const user = userEvent.setup();
+		const { fixture } = await renderHub();
+		flushInitialLoads();
+		fixture.detectChanges();
+
+		await user.click(screen.getByRole('button', { name: 'Open' }));
+		httpTesting
+			.expectOne({
+				method: 'GET',
+				url: `${API_BASE_URLS.RECONCILIATION}/api/reconciliation/exceptions?status=Open`,
+			})
+			.flush([makeException()]);
+		fixture.detectChanges();
+		expect(announcer.politeMessage()).toBe(
+			'Showing 1 reconciliation exception.'
+		);
+
+		await user.selectOptions(
+			screen.getByLabelText(/exception type/i),
+			'MISSING_SETTLEMENT'
+		);
+		httpTesting
+			.expectOne({
+				method: 'GET',
+				url: `${API_BASE_URLS.RECONCILIATION}/api/reconciliation/exceptions?status=Open&exceptionType=MISSING_SETTLEMENT`,
+			})
+			.flush([]);
+		fixture.detectChanges();
+		expect(
+			screen.getByText(
+				/no reconciliation exceptions match the active filters/i
+			)
+		).toBeInTheDocument();
+		expect(announcer.politeMessage()).toBe(
+			'Showing 0 reconciliation exceptions.'
+		);
+
+		await user.type(screen.getByLabelText(/payment id/i), 'PAY-9999');
+		await user.click(screen.getByRole('button', { name: /filter queue/i }));
+		httpTesting
+			.expectOne({
+				method: 'GET',
+				url: `${API_BASE_URLS.RECONCILIATION}/api/reconciliation/exceptions?status=Open&exceptionType=MISSING_SETTLEMENT&paymentId=PAY-9999`,
+			})
+			.flush(
+				{ detail: 'Exception filter query timed out' },
+				{ status: 504, statusText: 'Gateway Timeout' }
+			);
+		fixture.detectChanges();
+
+		const filterErr = await screen.findByTestId('exceptions-error-banner');
+		expect(filterErr).not.toHaveAttribute('role');
+		expect(filterErr).toHaveTextContent(/filter query timed out/i);
+		expect(announcer.assertiveMessage()).toMatch(
+			/filter query timed out/i
+		);
+
+		await user.click(
+			screen.getByRole('button', { name: /clear filters/i })
+		);
+		httpTesting
+			.expectOne({
+				method: 'GET',
+				url: `${API_BASE_URLS.RECONCILIATION}/api/reconciliation/exceptions`,
+			})
+			.flush([makeException()]);
+		fixture.detectChanges();
+
+		expect(
+			screen.queryByTestId('exceptions-error-banner')
+		).not.toBeInTheDocument();
+		expect(screen.getByText('EXC-1001')).toBeInTheDocument();
+	});
 });
