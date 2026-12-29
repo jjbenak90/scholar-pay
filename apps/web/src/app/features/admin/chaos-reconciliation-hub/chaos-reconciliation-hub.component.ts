@@ -41,6 +41,7 @@ import {
 } from '../../../core/services/reconciliation-api.service';
 import {
 	DrawerComponent,
+	ScrollableRegionDirective,
 	SegmentedControlComponent,
 	StatusBadgeComponent,
 	ToggleSwitchComponent,
@@ -270,6 +271,7 @@ function areChaosSettingsEqual(a: ChaosSettings, b: ChaosSettings): boolean {
 	imports: [
 		ReactiveFormsModule,
 		DrawerComponent,
+		ScrollableRegionDirective,
 		SegmentedControlComponent,
 		StatusBadgeComponent,
 		ToggleSwitchComponent,
