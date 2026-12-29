@@ -992,7 +992,170 @@
 					</div>
 				</div>
 
-				@if (isSelectedTerminal()) {
+				@if (canTriageSelected()) {
+					<div
+						class="space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-4"
+					>
+						<div>
+							<h3 class="text-sm font-bold text-slate-900">
+								Audited Triage Action
+							</h3>
+							<p class="mt-0.5 text-xs text-slate-600">
+								Every action requires a compliance reason code
+								and appends an immutable record to the audit
+								log.
+							</p>
+						</div>
+
+						<div [formGroup]="triageForm" class="space-y-3">
+							<div>
+								<label
+									for="triage-reason-code"
+									class="block text-xs font-semibold text-slate-800"
+								>
+									Mandatory Reason Code
+								</label>
+								<select
+									id="triage-reason-code"
+									formControlName="reasonCode"
+									[attr.aria-invalid]="
+										isReasonCodeInvalid() ? 'true' : null
+									"
+									[attr.aria-describedby]="
+										isReasonCodeInvalid()
+											? 'triage-reason-error'
+											: null
+									"
+									[class]="
+										isReasonCodeInvalid()
+											? 'mt-1 block w-full rounded-md border border-rose-600 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+											: 'mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+									"
+								>
+									<option value="">
+										Select a compliance reason code…
+									</option>
+									@for (
+										opt of triageReasonOptions;
+										track opt.code
+									) {
+										<option [value]="opt.code">
+											{{ opt.label }}
+										</option>
+									}
+								</select>
+								@if (isReasonCodeInvalid()) {
+									<p
+										id="triage-reason-error"
+										class="mt-1 text-xs font-medium text-rose-800"
+									>
+										Select a compliance reason code before
+										submitting.
+									</p>
+								}
+							</div>
+
+							<div>
+								<label
+									for="triage-notes"
+									class="block text-xs font-semibold text-slate-800"
+								>
+									Audit Notes (optional, max
+									{{ maxTriageNotesLength }} chars)
+								</label>
+								<textarea
+									id="triage-notes"
+									rows="3"
+									formControlName="notes"
+									placeholder="Reference processor ticket ID, bank trace, or verification steps…"
+									[attr.aria-invalid]="
+										isNotesInvalid() ? 'true' : null
+									"
+									[attr.aria-describedby]="
+										isNotesInvalid()
+											? 'triage-notes-error'
+											: null
+									"
+									class="mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+								></textarea>
+								@if (isNotesInvalid()) {
+									<p
+										id="triage-notes-error"
+										class="mt-1 text-xs font-medium text-rose-800"
+									>
+										Notes must be
+										{{ maxTriageNotesLength }} characters or
+										fewer.
+									</p>
+								}
+							</div>
+						</div>
+
+						@if (triageErrorMessage(); as triageError) {
+							<div
+								class="rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-950"
+								data-testid="triage-error-banner"
+							>
+								{{ triageError }}
+							</div>
+						}
+
+						<div class="flex flex-wrap items-center gap-2.5 pt-1">
+							@if (canReplaySelected()) {
+								<button
+									type="button"
+									[attr.aria-busy]="
+										activeTriageAction() === 'replay'
+											? 'true'
+											: null
+									"
+									(click)="handleTriageAction('replay')"
+									[class]="
+										isTriageBusy()
+											? 'cursor-wait rounded-md border border-indigo-700 bg-indigo-700 px-3.5 py-2 text-sm font-semibold text-white opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+											: 'rounded-md border border-indigo-700 bg-indigo-700 px-3.5 py-2 text-sm font-semibold text-white hover:bg-indigo-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+									"
+								>
+									Replay Payment
+								</button>
+							}
+
+							<button
+								type="button"
+								[attr.aria-busy]="
+									activeTriageAction() === 'resolve'
+										? 'true'
+										: null
+								"
+								(click)="handleTriageAction('resolve')"
+								[class]="
+									isTriageBusy()
+										? 'cursor-wait rounded-md border border-emerald-800 bg-emerald-800 px-3.5 py-2 text-sm font-semibold text-white opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+										: 'rounded-md border border-emerald-800 bg-emerald-800 px-3.5 py-2 text-sm font-semibold text-white hover:bg-emerald-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+								"
+							>
+								Resolve Exception
+							</button>
+
+							<button
+								type="button"
+								[attr.aria-busy]="
+									activeTriageAction() === 'dismiss'
+										? 'true'
+										: null
+								"
+								(click)="handleTriageAction('dismiss')"
+								[class]="
+									isTriageBusy()
+										? 'cursor-wait rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-800 opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+										: 'rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+								"
+							>
+								Dismiss Exception
+							</button>
+						</div>
+					</div>
+				} @else if (isSelectedTerminal()) {
 					<div
 						class="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950"
 						data-testid="drawer-resolution-record"

@@ -8,7 +8,13 @@ import {
 	signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { forkJoin } from 'rxjs';
+import {
+	FormControl,
+	FormGroup,
+	ReactiveFormsModule,
+	Validators,
+} from '@angular/forms';
+import { forkJoin, type Observable } from 'rxjs';
 import {
 	API_BASE_URLS,
 	CHAOS_BOUNDS,
@@ -51,8 +57,44 @@ export const DRIFT_SLIDER_MAX_ABS_CENTS = 10_000 as const;
 export const DRIFT_SLIDER_STEP_CENTS = 50 as const;
 export const SWEEP_DEFAULT_GRACE_SECONDS = 0 as const;
 export const AUDIT_LOG_DEFAULT_LIMIT = 25 as const;
+export const MAX_TRIAGE_NOTES_LENGTH = 500 as const;
+
+const REASON_CODE_REGEX = /^[A-Za-z0-9_-]{2,64}$/;
 
 export type ExceptionStatusFilter = 'ALL' | ReconciliationExceptionStatus;
+export type TriageActionKind = 'replay' | 'resolve' | 'dismiss';
+
+export interface TriageReasonOption {
+	readonly code: string;
+	readonly label: string;
+}
+
+export const TRIAGE_REASON_OPTIONS: readonly TriageReasonOption[] = [
+	{
+		code: 'GATEWAY_OUTAGE_REPLAY',
+		label: 'GATEWAY_OUTAGE_REPLAY — Gateway recovered; replay payment',
+	},
+	{
+		code: 'MANUAL_BANK_VERIFICATION',
+		label: 'MANUAL_BANK_VERIFICATION — Manually verified with bank/processor',
+	},
+	{
+		code: 'PROCESSOR_FEE_ADJUSTMENT',
+		label: 'PROCESSOR_FEE_ADJUSTMENT — Settlement fee/amount drift reconciled',
+	},
+	{
+		code: 'DUPLICATE_REFUND_ISSUED',
+		label: 'DUPLICATE_REFUND_ISSUED — Duplicate settlement refunded to payer',
+	},
+	{
+		code: 'FALSE_POSITIVE_TEST_DATA',
+		label: 'FALSE_POSITIVE_TEST_DATA — Synthetic chaos drill / false positive',
+	},
+	{
+		code: 'OTHER_DOCUMENTED',
+		label: 'OTHER_DOCUMENTED — Other reason documented in notes',
+	},
+] as const;
 
 interface AuditBadgeConfig {
 	readonly label: string;
@@ -226,6 +268,7 @@ function areChaosSettingsEqual(a: ChaosSettings, b: ChaosSettings): boolean {
 	selector: 'app-chaos-reconciliation-hub',
 	standalone: true,
 	imports: [
+		ReactiveFormsModule,
 		DrawerComponent,
 		SegmentedControlComponent,
 		StatusBadgeComponent,
@@ -251,6 +294,8 @@ export class ChaosReconciliationHubComponent {
 	protected readonly presets = CHAOS_PRESETS;
 	protected readonly exceptionTypeOrder = EXCEPTION_TYPE_ORDER;
 	protected readonly statusFilterOptions = EXCEPTION_STATUS_FILTER_OPTIONS;
+	protected readonly triageReasonOptions = TRIAGE_REASON_OPTIONS;
+	protected readonly maxTriageNotesLength = MAX_TRIAGE_NOTES_LENGTH;
 
 	protected readonly failureRateHint = FAILURE_RATE_HINT;
 	protected readonly latencyHint = LATENCY_HINT;
@@ -291,12 +336,31 @@ export class ChaosReconciliationHubComponent {
 	protected readonly isSavingChaos = signal(false);
 	protected readonly isResettingChaos = signal(false);
 	protected readonly isRunningSweep = signal(false);
+	protected readonly activeTriageAction = signal<TriageActionKind | null>(
+		null
+	);
+	protected readonly triageSubmitted = signal(false);
 
 	protected readonly loadErrorMessage = signal<string | null>(null);
 	protected readonly chaosErrorMessage = signal<string | null>(null);
 	protected readonly sweepErrorMessage = signal<string | null>(null);
 	protected readonly exceptionsErrorMessage = signal<string | null>(null);
 	protected readonly drawerErrorMessage = signal<string | null>(null);
+	protected readonly triageErrorMessage = signal<string | null>(null);
+
+	protected readonly triageForm = new FormGroup({
+		reasonCode: new FormControl('', {
+			nonNullable: true,
+			validators: [
+				Validators.required,
+				Validators.pattern(REASON_CODE_REGEX),
+			],
+		}),
+		notes: new FormControl('', {
+			nonNullable: true,
+			validators: [Validators.maxLength(MAX_TRIAGE_NOTES_LENGTH)],
+		}),
+	});
 
 	protected readonly chaosActive = computed(() =>
 		isChaosActive(this.activeChaos())
@@ -345,6 +409,19 @@ export class ChaosReconciliationHubComponent {
 		return exc.summary;
 	});
 
+	protected readonly canTriageSelected = computed(() => {
+		const status = this.selectedException()?.status;
+		return status === 'Open' || status === 'Replayed';
+	});
+
+	protected readonly canReplaySelected = computed(
+		() => this.selectedException()?.status === 'Open'
+	);
+
+	protected readonly isTriageBusy = computed(
+		() => this.activeTriageAction() !== null
+	);
+
 	protected readonly isSelectedTerminal = computed(() => {
 		const status = this.selectedException()?.status;
 		return status === 'Resolved' || status === 'Dismissed';
@@ -372,6 +449,17 @@ export class ChaosReconciliationHubComponent {
 
 	protected getOpenCountForType(type: ReconciliationExceptionType): number {
 		return this.summary()?.openByType[type] ?? 0;
+	}
+
+	protected isReasonCodeInvalid(): boolean {
+		return (
+			this.triageSubmitted() &&
+			this.triageForm.controls.reasonCode.invalid
+		);
+	}
+
+	protected isNotesInvalid(): boolean {
+		return this.triageSubmitted() && this.triageForm.controls.notes.invalid;
 	}
 
 	protected handleRefresh(): void {
@@ -562,12 +650,17 @@ export class ChaosReconciliationHubComponent {
 		this.selectedException.set(exception);
 		this.copiedTraceId.set(null);
 		this.drawerErrorMessage.set(null);
+		this.triageErrorMessage.set(null);
+		this.triageSubmitted.set(false);
+		this.triageForm.reset({ reasonCode: '', notes: '' });
 	}
 
 	protected handleCloseDrawer(): void {
 		this.selectedException.set(null);
 		this.copiedTraceId.set(null);
 		this.drawerErrorMessage.set(null);
+		this.triageErrorMessage.set(null);
+		this.triageSubmitted.set(false);
 	}
 
 	protected async handleCopyTraceId(traceId: string): Promise<void> {
@@ -589,6 +682,126 @@ export class ChaosReconciliationHubComponent {
 			this.drawerErrorMessage.set(msg);
 			this.announcer.announce(msg, 'assertive');
 		}
+	}
+
+	protected handleTriageAction(action: TriageActionKind): void {
+		if (this.isTriageBusy()) {
+			return;
+		}
+
+		const target = this.selectedException();
+		if (!target) {
+			return;
+		}
+
+		this.triageSubmitted.set(true);
+		this.triageForm.markAllAsTouched();
+		if (this.triageForm.invalid) {
+			const msg =
+				'Select a mandatory audit reason code before executing a triage action.';
+			this.triageErrorMessage.set(msg);
+			this.announcer.announce(msg, 'assertive');
+			return;
+		}
+
+		const raw = this.triageForm.getRawValue();
+		const trimmedNotes = raw.notes.trim();
+		const payload = {
+			reasonCode: raw.reasonCode.trim(),
+			notes: trimmedNotes.length > 0 ? trimmedNotes : null,
+		};
+
+		this.activeTriageAction.set(action);
+		this.triageErrorMessage.set(null);
+
+		this.executeTriageRequest(action, target.id, payload)
+			.pipe(takeUntilDestroyed(this.destroyRef))
+			.subscribe({
+				next: (updated) => {
+					this.selectedException.set(updated);
+					this.exceptions.update((list) =>
+						list.map((item) =>
+							item.id === updated.id ? updated : item
+						)
+					);
+					this.activeTriageAction.set(null);
+					this.triageSubmitted.set(false);
+					this.triageForm.reset({ reasonCode: '', notes: '' });
+
+					this.announcer.announce(
+						this.buildTriageSuccessMessage(action, updated),
+						'polite'
+					);
+					this.refreshSummaryAndAudit();
+				},
+				error: (error: unknown) => {
+					const msg = extractApiErrorMessage(
+						error,
+						`Unable to ${action} exception ${target.id}.`
+					);
+					this.activeTriageAction.set(null);
+					this.triageErrorMessage.set(msg);
+					this.announcer.announce(msg, 'assertive');
+				},
+			});
+	}
+
+	private executeTriageRequest(
+		action: TriageActionKind,
+		exceptionId: string,
+		payload: { readonly reasonCode: string; readonly notes: string | null }
+	): Observable<ReconciliationExceptionRecord> {
+		switch (action) {
+			case 'replay':
+				return this.reconciliationApi.replayException(
+					exceptionId,
+					payload
+				);
+			case 'resolve':
+				return this.reconciliationApi.resolveException(
+					exceptionId,
+					payload
+				);
+			case 'dismiss':
+				return this.reconciliationApi.dismissException(
+					exceptionId,
+					payload
+				);
+		}
+	}
+
+	private buildTriageSuccessMessage(
+		action: TriageActionKind,
+		updated: ReconciliationExceptionRecord
+	): string {
+		switch (action) {
+			case 'replay':
+				return `Payment replay queued for exception ${updated.id} (${updated.paymentId}).`;
+			case 'resolve':
+				return `Exception ${updated.id} marked as Resolved.`;
+			case 'dismiss':
+				return `Exception ${updated.id} dismissed.`;
+		}
+	}
+
+	private refreshSummaryAndAudit(): void {
+		forkJoin({
+			summary: this.reconciliationApi.getSummary(),
+			auditEntries: this.reconciliationApi.getAuditEntries(
+				undefined,
+				AUDIT_LOG_DEFAULT_LIMIT
+			),
+		})
+			.pipe(takeUntilDestroyed(this.destroyRef))
+			.subscribe({
+				next: ({ summary, auditEntries }) => {
+					this.summary.set(summary);
+					this.auditEntries.set(auditEntries);
+				},
+				error: () => {
+					// Primary triage action already succeeded and updated state.
+				},
+			});
 	}
 
 	private buildCurrentFilters(): ReconciliationExceptionFilters {

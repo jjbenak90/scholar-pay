@@ -720,4 +720,176 @@ describe('ChaosReconciliationHubComponent', () => {
 			screen.getByTestId('drawer-resolution-record')
 		).toHaveTextContent(/manual_bank_verification/i);
 	});
+
+	it('validates mandatory reason code and executes Replay, Resolve, Dismiss, and 409 conflict handling inside the Diff Drawer', async () => {
+		const user = userEvent.setup();
+		const { fixture } = await renderHub();
+		flushInitialLoads(makeChaosSettings(), makeSummary(), [
+			makeException(),
+			makeException({
+				id: 'EXC-2002',
+				paymentId: 'PAY-2002',
+				exceptionType: 'DUPLICATE_CHARGE',
+				severity: 'Critical',
+			}),
+		]);
+		fixture.detectChanges();
+
+		await user.click(
+			screen.getByRole('button', { name: /inspect diff for exc-1001/i })
+		);
+		fixture.detectChanges();
+
+		// Submit without mandatory reason code -> inline validation
+		await user.click(
+			screen.getByRole('button', { name: /replay payment/i })
+		);
+		fixture.detectChanges();
+
+		const reasonSelect = screen.getByLabelText(/mandatory reason code/i);
+		expect(reasonSelect).toHaveAttribute('aria-invalid', 'true');
+		expect(reasonSelect).toHaveAccessibleDescription(
+			/select a compliance reason code/i
+		);
+		const validationBanner = screen.getByTestId('triage-error-banner');
+		expect(validationBanner).not.toHaveAttribute('role');
+		expect(announcer.assertiveMessage()).toMatch(/mandatory audit reason/i);
+
+		// Replay Open -> Replayed
+		await user.selectOptions(reasonSelect, 'GATEWAY_OUTAGE_REPLAY');
+		await user.type(
+			screen.getByLabelText(/audit notes/i),
+			'Gateway recovered; triggering replay.'
+		);
+		await user.click(
+			screen.getByRole('button', { name: /replay payment/i })
+		);
+
+		const replayReq = httpTesting.expectOne({
+			method: 'POST',
+			url: `${API_BASE_URLS.RECONCILIATION}/api/reconciliation/exceptions/EXC-1001/replay`,
+		});
+		expect(replayReq.request.body).toEqual({
+			reasonCode: 'GATEWAY_OUTAGE_REPLAY',
+			notes: 'Gateway recovered; triggering replay.',
+		});
+		replayReq.flush(
+			makeException({
+				status: 'Replayed',
+				resolutionReasonCode: 'GATEWAY_OUTAGE_REPLAY',
+			})
+		);
+		httpTesting
+			.expectOne({
+				method: 'GET',
+				url: `${API_BASE_URLS.RECONCILIATION}/api/reconciliation/summary`,
+			})
+			.flush(makeSummary());
+		flushAuditRefresh();
+		fixture.detectChanges();
+
+		expect(announcer.politeMessage()).toBe(
+			'Payment replay queued for exception EXC-1001 (PAY-1001).'
+		);
+		expect(
+			screen.queryByRole('button', { name: /replay payment/i })
+		).not.toBeInTheDocument();
+
+		// Resolve Replayed -> Resolved
+		await user.selectOptions(
+			screen.getByLabelText(/mandatory reason code/i),
+			'PROCESSOR_FEE_ADJUSTMENT'
+		);
+		await user.click(
+			screen.getByRole('button', { name: /resolve exception/i })
+		);
+		const resolveReq = httpTesting.expectOne({
+			method: 'POST',
+			url: `${API_BASE_URLS.RECONCILIATION}/api/reconciliation/exceptions/EXC-1001/resolve`,
+		});
+		expect(resolveReq.request.body).toEqual({
+			reasonCode: 'PROCESSOR_FEE_ADJUSTMENT',
+			notes: null,
+		});
+		resolveReq.flush(
+			makeException({
+				status: 'Resolved',
+				resolvedBy: 'admin-demo-01',
+				resolutionReasonCode: 'PROCESSOR_FEE_ADJUSTMENT',
+			})
+		);
+		httpTesting
+			.expectOne({
+				method: 'GET',
+				url: `${API_BASE_URLS.RECONCILIATION}/api/reconciliation/summary`,
+			})
+			.flush(makeSummary({ openExceptionCount: 1 }));
+		flushAuditRefresh();
+		fixture.detectChanges();
+
+		expect(
+			await screen.findByTestId('drawer-resolution-record')
+		).toHaveTextContent(/processor_fee_adjustment/i);
+		expect(announcer.politeMessage()).toBe(
+			'Exception EXC-1001 marked as Resolved.'
+		);
+
+		await user.keyboard('{Escape}');
+		fixture.detectChanges();
+
+		// Dismiss EXC-2002 (first simulate 409 Conflict, then succeed)
+		await user.click(
+			screen.getByRole('button', { name: /inspect diff for exc-2002/i })
+		);
+		fixture.detectChanges();
+
+		await user.selectOptions(
+			screen.getByLabelText(/mandatory reason code/i),
+			'FALSE_POSITIVE_TEST_DATA'
+		);
+		await user.click(
+			screen.getByRole('button', { name: /dismiss exception/i })
+		);
+		httpTesting
+			.expectOne({
+				method: 'POST',
+				url: `${API_BASE_URLS.RECONCILIATION}/api/reconciliation/exceptions/EXC-2002/dismiss`,
+			})
+			.flush(
+				{ detail: 'Exception modified concurrently.' },
+				{ status: 409, statusText: 'Conflict' }
+			);
+		fixture.detectChanges();
+
+		expect(
+			await screen.findByTestId('triage-error-banner')
+		).toHaveTextContent(/modified concurrently/i);
+
+		await user.click(
+			screen.getByRole('button', { name: /dismiss exception/i })
+		);
+		httpTesting
+			.expectOne({
+				method: 'POST',
+				url: `${API_BASE_URLS.RECONCILIATION}/api/reconciliation/exceptions/EXC-2002/dismiss`,
+			})
+			.flush(
+				makeException({
+					id: 'EXC-2002',
+					paymentId: 'PAY-2002',
+					status: 'Dismissed',
+					resolutionReasonCode: 'FALSE_POSITIVE_TEST_DATA',
+				})
+			);
+		httpTesting
+			.expectOne({
+				method: 'GET',
+				url: `${API_BASE_URLS.RECONCILIATION}/api/reconciliation/summary`,
+			})
+			.flush(makeSummary({ openExceptionCount: 0 }));
+		flushAuditRefresh();
+		fixture.detectChanges();
+
+		expect(announcer.politeMessage()).toBe('Exception EXC-2002 dismissed.');
+	});
 });
