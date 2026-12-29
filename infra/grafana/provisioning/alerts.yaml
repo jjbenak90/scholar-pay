@@ -1,0 +1,160 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: ScholarPay Payment Pipeline Alerts
+    folder: ScholarPay
+    interval: 1m
+    rules:
+      - uid: scholarpay-high-failure-rate
+        title: "[ScholarPay] High Payment Failure Rate (> 5%)"
+        condition: threshold
+        for: 2m
+        noDataState: OK
+        execErrState: Alerting
+        annotations:
+          summary: "ScholarPay payment failure rate exceeded 5% over the last 5 minutes."
+          description: "Inspect ScholarPay.Payments.Worker and ScholarPay.Gateway.Mock traces in Tempo and verify Gateway.Mock Chaos settings. Reference only paymentId, institutionId, and traceId — never raw PII."
+          runbook_url: "docs/runbook.md#2-playbook-gateway-503-spike-or-circuit-breaker-open"
+        labels:
+          service: ScholarPay.Payments.Worker
+          domain: payments
+          severity: high
+        data:
+          - refId: query
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: "100 * sum(increase(scholarpay_payments_failed_total[5m])) / clamp_min(sum(increase(scholarpay_payments_attempted_total[5m])), 1)"
+              instant: true
+              refId: query
+          - refId: threshold
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: query
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [5]
+              refId: threshold
+
+      - uid: scholarpay-dlq-failures
+        title: "[ScholarPay] RabbitMQ DLQ Payment Failures Detected"
+        condition: threshold
+        for: 0s
+        noDataState: OK
+        execErrState: Alerting
+        annotations:
+          summary: "One or more tuition payments exhausted Polly and RabbitMQ retries and routed to the DLQ."
+          description: "Verify downstream health before replaying. Open Admin -> Chaos & Reconciliation Hub -> Inspect Diff and execute an audited Replay with a compliance reason code."
+          runbook_url: "docs/runbook.md#3-playbook-rabbitmq-dead-letter-queue-dlq_failure-surge"
+        labels:
+          service: ScholarPay.Payments.Worker
+          domain: payments
+          queue: dlq
+          severity: critical
+        data:
+          - refId: query
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: 'sum(increase(scholarpay_payments_failed_total{payment_dlq="true"}[5m]))'
+              instant: true
+              refId: query
+          - refId: threshold
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: query
+              conditions:
+                - evaluator:
+                    type: gte
+                    params: [1]
+              refId: threshold
+
+      - uid: scholarpay-gateway-latency-p95
+        title: "[ScholarPay] Gateway Authorization p95 Latency Elevated (> 1500ms)"
+        condition: threshold
+        for: 2m
+        noDataState: OK
+        execErrState: Alerting
+        annotations:
+          summary: "Payment gateway p95 authorization latency exceeded 1500ms over the last 5 minutes."
+          description: "Filter Tempo traces by ScholarPay.Payments.Worker and check whether GatewayLatencyMs chaos injection or downstream processor throttling is active."
+          runbook_url: "docs/runbook.md#2-playbook-gateway-503-spike-or-circuit-breaker-open"
+        labels:
+          service: ScholarPay.Gateway.Mock
+          domain: payments
+          severity: medium
+        data:
+          - refId: query
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: "histogram_quantile(0.95, sum by (le) (rate(scholarpay_gateway_duration_ms_milliseconds_bucket[5m])))"
+              instant: true
+              refId: query
+          - refId: threshold
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: query
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [1500]
+              refId: threshold
+
+      - uid: scholarpay-reconciliation-exceptions
+        title: "[ScholarPay] Reconciliation Settlement Exceptions Raised"
+        condition: threshold
+        for: 0s
+        noDataState: OK
+        execErrState: Alerting
+        annotations:
+          summary: "Reconciliation detected one or more ledger-versus-gateway exceptions in the last 10 minutes."
+          description: "Open Admin -> Chaos & Reconciliation Hub, inspect the Internal Ledger vs. Gateway Settlement Diff Drawer, and record an audited resolution with a compliance reason code."
+          runbook_url: "docs/runbook.md#5-playbook-settlement-discrepancies-missing_settlement-duplicate_charge-amount_mismatch-orphan_settlement"
+        labels:
+          service: ScholarPay.Reconciliation.Api
+          domain: reconciliation
+          severity: high
+        data:
+          - refId: query
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: "sum(increase(scholarpay_reconciliation_exceptions_total[10m]))"
+              instant: true
+              refId: query
+          - refId: threshold
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: query
+              conditions:
+                - evaluator:
+                    type: gte
+                    params: [1]
+              refId: threshold

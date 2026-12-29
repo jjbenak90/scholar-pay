@@ -1,0 +1,318 @@
+{
+	"uid": "scholarpay-overview",
+	"title": "ScholarPay — Payments, Gateway Resilience & Reconciliation",
+	"description": "Live OpenTelemetry (OTLP) dashboard for ScholarPay K-12 & Higher-Ed tuition payments, Polly gateway resilience, RabbitMQ DLQ health, reconciliation exceptions, and trace-correlated logs.",
+	"tags": ["scholarpay", "otel", "payments", "reconciliation"],
+	"timezone": "browser",
+	"schemaVersion": 39,
+	"version": 1,
+	"refresh": "10s",
+	"time": {
+		"from": "now-1h",
+		"to": "now"
+	},
+	"panels": [
+		{
+			"id": 1,
+			"type": "stat",
+			"title": "Payments Attempted",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"gridPos": { "x": 0, "y": 0, "w": 6, "h": 4 },
+			"targets": [
+				{
+					"refId": "A",
+					"expr": "sum(scholarpay_payments_attempted_total) or vector(0)",
+					"instant": true
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "short",
+					"decimals": 0,
+					"color": { "mode": "fixed", "fixedColor": "blue" }
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"fields": "",
+					"values": false
+				},
+				"colorMode": "value",
+				"graphMode": "none"
+			}
+		},
+		{
+			"id": 2,
+			"type": "stat",
+			"title": "Payments Settled",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"gridPos": { "x": 6, "y": 0, "w": 6, "h": 4 },
+			"targets": [
+				{
+					"refId": "A",
+					"expr": "sum(scholarpay_payments_succeeded_total) or vector(0)",
+					"instant": true
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "short",
+					"decimals": 0,
+					"color": { "mode": "fixed", "fixedColor": "green" }
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"fields": "",
+					"values": false
+				},
+				"colorMode": "value",
+				"graphMode": "none"
+			}
+		},
+		{
+			"id": 3,
+			"type": "stat",
+			"title": "Payment Success Rate",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"gridPos": { "x": 12, "y": 0, "w": 6, "h": 4 },
+			"targets": [
+				{
+					"refId": "A",
+					"expr": "100 * (sum(scholarpay_payments_succeeded_total) or vector(0)) / clamp_min(sum(scholarpay_payments_attempted_total) or vector(1), 1)",
+					"instant": true
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "percent",
+					"decimals": 1,
+					"thresholds": {
+						"mode": "absolute",
+						"steps": [
+							{ "color": "red", "value": null },
+							{ "color": "yellow", "value": 95 },
+							{ "color": "green", "value": 98 }
+						]
+					}
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"fields": "",
+					"values": false
+				},
+				"colorMode": "background",
+				"graphMode": "none"
+			}
+		},
+		{
+			"id": 4,
+			"type": "stat",
+			"title": "DLQ Payment Failures",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"gridPos": { "x": 18, "y": 0, "w": 6, "h": 4 },
+			"targets": [
+				{
+					"refId": "A",
+					"expr": "sum(scholarpay_payments_failed_total{payment_dlq=\"true\"}) or vector(0)",
+					"instant": true
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "short",
+					"decimals": 0,
+					"thresholds": {
+						"mode": "absolute",
+						"steps": [
+							{ "color": "green", "value": null },
+							{ "color": "red", "value": 1 }
+						]
+					}
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"fields": "",
+					"values": false
+				},
+				"colorMode": "background",
+				"graphMode": "none"
+			}
+		},
+		{
+			"id": 5,
+			"type": "timeseries",
+			"title": "Payments Attempted, Settled, and Failed (5m Increase)",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"gridPos": { "x": 0, "y": 4, "w": 12, "h": 8 },
+			"targets": [
+				{
+					"refId": "A",
+					"expr": "sum(increase(scholarpay_payments_attempted_total[5m]))",
+					"legendFormat": "Attempted"
+				},
+				{
+					"refId": "B",
+					"expr": "sum(increase(scholarpay_payments_succeeded_total[5m]))",
+					"legendFormat": "Settled"
+				},
+				{
+					"refId": "C",
+					"expr": "sum(increase(scholarpay_payments_failed_total[5m]))",
+					"legendFormat": "Failed"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "short",
+					"custom": {
+						"drawStyle": "bars",
+						"fillOpacity": 70
+					}
+				},
+				"overrides": []
+			}
+		},
+		{
+			"id": 6,
+			"type": "timeseries",
+			"title": "Gateway Authorization Latency (p50 / p95 / p99 ms)",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"gridPos": { "x": 12, "y": 4, "w": 12, "h": 8 },
+			"targets": [
+				{
+					"refId": "A",
+					"expr": "histogram_quantile(0.50, sum by (le) (rate(scholarpay_gateway_duration_ms_milliseconds_bucket[5m])))",
+					"legendFormat": "p50"
+				},
+				{
+					"refId": "B",
+					"expr": "histogram_quantile(0.95, sum by (le) (rate(scholarpay_gateway_duration_ms_milliseconds_bucket[5m])))",
+					"legendFormat": "p95"
+				},
+				{
+					"refId": "C",
+					"expr": "histogram_quantile(0.99, sum by (le) (rate(scholarpay_gateway_duration_ms_milliseconds_bucket[5m])))",
+					"legendFormat": "p99"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "ms",
+					"custom": {
+						"drawStyle": "line",
+						"lineWidth": 2
+					}
+				},
+				"overrides": []
+			}
+		},
+		{
+			"id": 7,
+			"type": "timeseries",
+			"title": "Reconciliation Exceptions by Type",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"gridPos": { "x": 0, "y": 12, "w": 12, "h": 7 },
+			"targets": [
+				{
+					"refId": "A",
+					"expr": "sum by (exception_type) (scholarpay_reconciliation_exceptions_total)",
+					"legendFormat": "{{exception_type}}"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "short",
+					"decimals": 0,
+					"custom": {
+						"drawStyle": "bars",
+						"fillOpacity": 80
+					}
+				},
+				"overrides": []
+			}
+		},
+		{
+			"id": 8,
+			"type": "timeseries",
+			"title": "Payment Failures by Error Code",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"gridPos": { "x": 12, "y": 12, "w": 12, "h": 7 },
+			"targets": [
+				{
+					"refId": "A",
+					"expr": "sum by (error_code) (scholarpay_payments_failed_total)",
+					"legendFormat": "{{error_code}}"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "short",
+					"decimals": 0,
+					"custom": {
+						"drawStyle": "bars",
+						"fillOpacity": 80
+					}
+				},
+				"overrides": []
+			}
+		},
+		{
+			"id": 9,
+			"type": "logs",
+			"title": "Trace-Correlated ScholarPay Logs (PII Redacted — Click trace_id for Tempo)",
+			"datasource": {
+				"type": "loki",
+				"uid": "loki"
+			},
+			"gridPos": { "x": 0, "y": 19, "w": 24, "h": 9 },
+			"targets": [
+				{
+					"refId": "A",
+					"expr": "{service_name=~\"ScholarPay\\\\..*\"}"
+				}
+			],
+			"options": {
+				"showTime": true,
+				"showLabels": true,
+				"wrapLogMessage": true,
+				"enableLogDetails": true,
+				"sortOrder": "Descending"
+			}
+		}
+	]
+}

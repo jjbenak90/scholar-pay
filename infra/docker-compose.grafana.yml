@@ -1,0 +1,63 @@
+# Free, open-source Grafana LGTM (Loki + Grafana + Tempo + Mimir/Prometheus) OTLP override.
+#
+# Usage:
+#   docker compose -f infra/docker-compose.yml -f infra/docker-compose.grafana.yml up -d
+#
+# Open Grafana at http://localhost:3000 (Dashboards -> ScholarPay -> ScholarPay — Payments, Gateway & Reconciliation).
+# Zero C# code changes required: all four .NET 10 services emit standard OTLP traces,
+# custom metrics, and trace-correlated Serilog JSON logs to OTEL_EXPORTER_OTLP_ENDPOINT.
+
+services:
+  grafana-lgtm:
+    image: grafana/otel-lgtm:latest
+    container_name: scholarpay-grafana-lgtm
+    ports:
+      - "3000:3000"
+      - "14317:4317"
+      - "14318:4318"
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: "Admin"
+      GF_USERS_DEFAULT_THEME: "light"
+    volumes:
+      - ./grafana/provisioning/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/scholarpay.yaml:ro
+      - ./grafana/provisioning/alerts.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/scholarpay-alerts.yaml:ro
+      - ./grafana/dashboards:/otel-lgtm/dashboards:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:3000/api/health > /dev/null || wget -q -O /dev/null http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 20s
+
+  gateway-mock:
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://grafana-lgtm:4317
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment=local,service.namespace=scholarpay
+    depends_on:
+      grafana-lgtm:
+        condition: service_healthy
+
+  billing-api:
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://grafana-lgtm:4317
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment=local,service.namespace=scholarpay
+    depends_on:
+      grafana-lgtm:
+        condition: service_healthy
+
+  reconciliation-api:
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://grafana-lgtm:4317
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment=local,service.namespace=scholarpay
+    depends_on:
+      grafana-lgtm:
+        condition: service_healthy
+
+  payments-worker:
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://grafana-lgtm:4317
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment=local,service.namespace=scholarpay
+    depends_on:
+      grafana-lgtm:
+        condition: service_healthy
