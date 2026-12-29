@@ -39,6 +39,7 @@ import { BillingApiService } from '../../../core/services/billing-api.service';
 import { LiveAnnouncerService } from '../../../core/services/live-announcer.service';
 import { PaymentRealtimeService } from '../../../core/services/payment-realtime.service';
 import {
+	ScrollableRegionDirective,
 	StatusBadgeComponent,
 	ToggleSwitchComponent,
 } from '../../../primitives';
@@ -132,6 +133,7 @@ function upsertPayment(
 	standalone: true,
 	imports: [
 		ReactiveFormsModule,
+		ScrollableRegionDirective,
 		StatusBadgeComponent,
 		ToggleSwitchComponent,
 		CentsPipe,

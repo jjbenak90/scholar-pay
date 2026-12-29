@@ -24,6 +24,7 @@ import type {
 import { BillingApiService } from '../../../core/services/billing-api.service';
 import { LiveAnnouncerService } from '../../../core/services/live-announcer.service';
 import {
+	ScrollableRegionDirective,
 	SegmentedControlComponent,
 	type SegmentedOption,
 	StatusBadgeComponent,
@@ -97,6 +98,7 @@ function extractApiErrorMessage(error: unknown, fallback: string): string {
 	standalone: true,
 	imports: [
 		ReactiveFormsModule,
+		ScrollableRegionDirective,
 		SegmentedControlComponent,
 		StatusBadgeComponent,
 		ToggleSwitchComponent,

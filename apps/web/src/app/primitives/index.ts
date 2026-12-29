@@ -4,6 +4,7 @@
  * Port these primitives into `@jjbenak/accessible-ui-primitives` at the end of Phase 5.
  */
 export { DrawerComponent, type DrawerSide } from './drawer/drawer.component';
+export { ScrollableRegionDirective } from './scrollable-region/scrollable-region.directive';
 export {
 	SegmentedControlComponent,
 	type SegmentedOption,
