@@ -28,8 +28,8 @@ services:
       - "5672:5672"
       - "15672:15672"
     environment:
-      RABBITMQ_DEFAULT_USER: guest
-      RABBITMQ_DEFAULT_PASS: guest
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-guest}
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 5s
@@ -48,6 +48,159 @@ services:
     # aspire-dashboard:9.0 is a chiseled distroless image (no sh/curl/wget); probe the runtime binary directly.
     healthcheck:
       test: ["CMD", "dotnet", "--list-runtimes"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
+
+  gateway-mock:
+    build:
+      context: ..
+      dockerfile: src/ScholarPay.Gateway.Mock/Dockerfile
+    container_name: scholarpay-gateway-mock
+    ports:
+      - "5003:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      RECONCILIATION_WEBHOOK_URL: http://reconciliation-api:8080/api/webhooks/settlement
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-ScholarPay-Dev-WebhookSecret-ReplaceInProduction-2026!}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://aspire-dashboard:18889}
+    depends_on:
+      aspire-dashboard:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "/bin/bash",
+          "-c",
+          "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  billing-api:
+    build:
+      context: ..
+      dockerfile: src/ScholarPay.Billing.Api/Dockerfile
+    container_name: scholarpay-billing-api
+    ports:
+      - "5001:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      MONGO_CONNECTION_STRING: mongodb://mongodb:27017/scholarpay_billing?replicaSet=rs0&directConnection=true
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASS: ${RABBITMQ_PASS:-guest}
+      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:-ScholarPay-Dev-SigningKey-ReplaceInProduction-2026!}
+      Frontend__Origin: http://localhost:4200
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://aspire-dashboard:18889}
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      aspire-dashboard:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "/bin/bash",
+          "-c",
+          "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  reconciliation-api:
+    build:
+      context: ..
+      dockerfile: src/ScholarPay.Reconciliation.Api/Dockerfile
+    container_name: scholarpay-reconciliation-api
+    ports:
+      - "5002:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      MONGO_CONNECTION_STRING: mongodb://mongodb:27017/scholarpay_reconciliation?replicaSet=rs0&directConnection=true
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASS: ${RABBITMQ_PASS:-guest}
+      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:-ScholarPay-Dev-SigningKey-ReplaceInProduction-2026!}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-ScholarPay-Dev-WebhookSecret-ReplaceInProduction-2026!}
+      GATEWAY_BASE_URL: http://gateway-mock:8080
+      Frontend__Origin: http://localhost:4200
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://aspire-dashboard:18889}
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      gateway-mock:
+        condition: service_healthy
+      aspire-dashboard:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "/bin/bash",
+          "-c",
+          "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  payments-worker:
+    build:
+      context: ..
+      dockerfile: src/ScholarPay.Payments.Worker/Dockerfile
+    container_name: scholarpay-payments-worker
+    environment:
+      DOTNET_ENVIRONMENT: Production
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASS: ${RABBITMQ_PASS:-guest}
+      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:-ScholarPay-Dev-SigningKey-ReplaceInProduction-2026!}
+      GATEWAY_BASE_URL: http://gateway-mock:8080
+      BILLING_API_BASE_URL: http://billing-api:8080
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://aspire-dashboard:18889}
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      gateway-mock:
+        condition: service_healthy
+      billing-api:
+        condition: service_healthy
+      aspire-dashboard:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/bin/bash", "-c", "grep -qa 'ScholarPay.Payments.Worker.dll' /proc/1/cmdline"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+  web:
+    build:
+      context: ../apps/web
+      dockerfile: Dockerfile
+    container_name: scholarpay-web
+    ports:
+      - "4200:8080"
+    depends_on:
+      billing-api:
+        condition: service_healthy
+      reconciliation-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
       interval: 10s
       timeout: 5s
       retries: 6
