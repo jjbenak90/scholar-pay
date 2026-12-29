@@ -42,6 +42,7 @@ import {
 	type StatusBadgeTone,
 } from '../../../primitives';
 import { CentsPipe, formatCents } from '../../../shared/pipes/cents.pipe';
+import { PluralizePipe, pluralize } from '../../../shared/pipes/pluralize.pipe';
 import { PrettyJsonPipe } from '../../../shared/pipes/pretty-json.pipe';
 
 export const FAILURE_RATE_STEP_PERCENT = 5 as const;
@@ -195,10 +196,6 @@ export function formatDriftValueText(driftCents: number): string {
 	return `${prefix}${formatCents(Math.abs(driftCents))} settlement drift`;
 }
 
-function pluralize(count: number, singular: string, plural: string): string {
-	return count === 1 ? singular : plural;
-}
-
 function extractApiErrorMessage(error: unknown, fallback: string): string {
 	if (error instanceof HttpErrorResponse) {
 		const payload = error.error as Record<string, unknown> | null;
@@ -234,6 +231,7 @@ function areChaosSettingsEqual(a: ChaosSettings, b: ChaosSettings): boolean {
 		StatusBadgeComponent,
 		ToggleSwitchComponent,
 		CentsPipe,
+		PluralizePipe,
 		PrettyJsonPipe,
 	],
 	templateUrl: './chaos-reconciliation-hub.component.html',
@@ -319,15 +317,6 @@ export class ChaosReconciliationHubComponent {
 	protected readonly driftValueText = computed(() =>
 		formatDriftValueText(this.draftChaos().amountDriftCents)
 	);
-
-	protected readonly driftDisplayLabel = computed(() => {
-		const drift = this.draftChaos().amountDriftCents;
-		if (drift === 0) {
-			return '$0.00';
-		}
-		const prefix = drift > 0 ? '+' : '-';
-		return `${prefix}${formatCents(Math.abs(drift))}`;
-	});
 
 	protected readonly hasActiveFilters = computed(
 		() =>

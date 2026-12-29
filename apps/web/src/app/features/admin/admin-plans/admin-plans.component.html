@@ -237,9 +237,8 @@
 										<div class="mt-1">
 											<ui-status-badge
 												[label]="
-													getInstitutionTypeLabel(
-														inst?.institutionType
-													)
+													inst?.institutionType
+														| institutionType
 												"
 												[icon]="
 													inst?.institutionType ===
@@ -338,9 +337,7 @@
 						@for (inst of institutions(); track inst.id) {
 							<option [value]="inst.id">
 								{{ inst.name }} ({{
-									getInstitutionTypeLabel(
-										inst.institutionType
-									)
+									inst.institutionType | institutionType
 								}})
 							</option>
 						}

@@ -96,9 +96,8 @@
 			Reconciliation sweep complete:
 			<strong>{{ sweep.newlyRaisedCount }}</strong>
 			{{
-				sweep.newlyRaisedCount === 1
-					? 'new exception'
-					: 'new exceptions'
+				sweep.newlyRaisedCount
+					| pluralize: 'new exception' : 'new exceptions'
 			}}
 			raised, <strong>{{ sweep.autoResolvedCount }}</strong>
 			auto-resolved.
@@ -399,7 +398,10 @@
 							class="font-mono font-bold text-slate-900"
 							data-testid="chaos-drift-value"
 						>
-							{{ driftDisplayLabel() }}
+							{{
+								draftChaos().amountDriftCents
+									| cents: 'USD' : true
+							}}
 						</span>
 					</label>
 					<input

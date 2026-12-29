@@ -43,6 +43,8 @@ import {
 	ToggleSwitchComponent,
 } from '../../../primitives';
 import { CentsPipe, formatCents } from '../../../shared/pipes/cents.pipe';
+import { formatInstitutionType } from '../../../shared/pipes/institution-type.pipe';
+import { pluralize } from '../../../shared/pipes/pluralize.pipe';
 
 const LAST4_REGEX = /^\d{4}$/;
 const MAX_RECENT_PAYMENTS = 10 as const;
@@ -275,8 +277,7 @@ export class FamilyPortalComponent {
 		if (!institution) {
 			return institutionId;
 		}
-		const typeLabel =
-			institution.institutionType === 'K12' ? 'K-12' : 'Higher-Ed';
+		const typeLabel = formatInstitutionType(institution.institutionType);
 		return `${institution.name} (${typeLabel} · ${institution.termLabel})`;
 	}
 
@@ -656,10 +657,16 @@ export class FamilyPortalComponent {
 					this.payments.set(payments);
 					this.seedPaymentFormDefaults(enrollments, paymentMethods);
 					this.isLoadingData.set(false);
-					const enrollmentNoun =
-						enrollments.length === 1 ? 'enrollment' : 'enrollments';
-					const methodNoun =
-						paymentMethods.length === 1 ? 'method' : 'methods';
+					const enrollmentNoun = pluralize(
+						enrollments.length,
+						'enrollment',
+						'enrollments'
+					);
+					const methodNoun = pluralize(
+						paymentMethods.length,
+						'method',
+						'methods'
+					);
 					this.announcer.announce(
 						`Loaded ${enrollments.length} tuition ${enrollmentNoun} and ${paymentMethods.length} saved payment ${methodNoun}.`,
 						'polite'

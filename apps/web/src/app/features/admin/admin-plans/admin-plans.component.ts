@@ -30,6 +30,11 @@ import {
 	ToggleSwitchComponent,
 } from '../../../primitives';
 import { CentsPipe, formatCents } from '../../../shared/pipes/cents.pipe';
+import {
+	InstitutionTypePipe,
+	formatInstitutionType,
+} from '../../../shared/pipes/institution-type.pipe';
+import { pluralize } from '../../../shared/pipes/pluralize.pipe';
 
 export type InstitutionTypeFilter = 'All' | InstitutionType;
 
@@ -71,10 +76,6 @@ export function parseDollarsToCents(raw: string): number | null {
 	return Number.isSafeInteger(total) ? total : null;
 }
 
-function pluralize(count: number, singular: string, plural: string): string {
-	return count === 1 ? singular : plural;
-}
-
 function extractApiErrorMessage(error: unknown, fallback: string): string {
 	if (error instanceof HttpErrorResponse) {
 		const payload = error.error as Record<string, unknown> | null;
@@ -100,6 +101,7 @@ function extractApiErrorMessage(error: unknown, fallback: string): string {
 		StatusBadgeComponent,
 		ToggleSwitchComponent,
 		CentsPipe,
+		InstitutionTypePipe,
 	],
 	templateUrl: './admin-plans.component.html',
 	changeDetection: ChangeDetectionStrategy.OnPush,
@@ -246,18 +248,6 @@ export class AdminPlansComponent {
 		return this.institutionLookup()[institutionId];
 	}
 
-	protected getInstitutionTypeLabel(
-		type: InstitutionType | undefined
-	): string {
-		if (type === 'K12') {
-			return 'K-12';
-		}
-		if (type === 'HigherEd') {
-			return 'Higher-Ed';
-		}
-		return 'Institution';
-	}
-
 	protected isNameInvalid(): boolean {
 		return (
 			this.planFormSubmitted() &&
@@ -308,7 +298,7 @@ export class AdminPlansComponent {
 		const scope =
 			nextFilter === 'All'
 				? 'all institutions'
-				: this.getInstitutionTypeLabel(nextFilter);
+				: formatInstitutionType(nextFilter);
 
 		if (this.filterAnnounceTimer !== null) {
 			clearTimeout(this.filterAnnounceTimer);
