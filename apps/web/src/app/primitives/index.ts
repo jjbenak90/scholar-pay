@@ -3,6 +3,7 @@
  * in `@jjbenak/accessible-ui-primitives` (React 19).
  * Port these primitives into `@jjbenak/accessible-ui-primitives` at the end of Phase 5.
  */
+export { DrawerComponent, type DrawerSide } from './drawer/drawer.component';
 export {
 	SegmentedControlComponent,
 	type SegmentedOption,
