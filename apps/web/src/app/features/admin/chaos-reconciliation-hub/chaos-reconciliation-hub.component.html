@@ -1,0 +1,483 @@
+<div class="space-y-6">
+	<section
+		aria-labelledby="hub-heading"
+		class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8"
+	>
+		<div class="flex flex-wrap items-start justify-between gap-4">
+			<div class="max-w-2xl">
+				<div class="flex flex-wrap items-center gap-3">
+					<h1
+						id="hub-heading"
+						class="text-2xl font-bold tracking-tight text-slate-900"
+					>
+						Chaos Simulator &amp; Reconciliation Hub
+					</h1>
+					<ui-status-badge
+						[label]="
+							chaosActive() ? 'Chaos Active' : 'Healthy Baseline'
+						"
+						[icon]="chaosActive() ? '⚠' : '✓'"
+						[tone]="chaosActive() ? 'warning' : 'success'"
+						srPrefix="Gateway mode:"
+					/>
+				</div>
+				<p class="mt-2 text-base text-slate-700">
+					Inject live processor faults on
+					<code class="font-mono text-sm">Gateway.Mock</code>, run
+					reconciliation sweeps, and inspect live ledger-vs-settlement
+					telemetry across the payment pipeline.
+				</p>
+			</div>
+
+			<div class="flex flex-wrap items-center gap-2">
+				<a
+					[href]="aspireDashboardUrl"
+					target="_blank"
+					rel="noopener noreferrer"
+					class="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+				>
+					Open Aspire Dashboard
+					<span aria-hidden="true">↗</span>
+					<span class="sr-only"> (opens in a new tab)</span>
+				</a>
+
+				<button
+					type="button"
+					[attr.aria-busy]="isLoading() ? 'true' : null"
+					(click)="handleRefresh()"
+					[class]="
+						isLoading()
+							? 'cursor-wait rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-800 opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+							: 'rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+					"
+				>
+					Refresh Telemetry
+				</button>
+
+				<button
+					type="button"
+					[attr.aria-busy]="isRunningSweep() ? 'true' : null"
+					(click)="handleRunSweep()"
+					[class]="
+						isRunningSweep()
+							? 'cursor-wait rounded-md border border-slate-900 bg-slate-900 px-4 py-2 text-sm font-semibold text-white opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+							: 'rounded-md border border-slate-900 bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+					"
+				>
+					Run Reconciliation Sweep
+				</button>
+			</div>
+		</div>
+	</section>
+
+	@if (loadErrorMessage(); as loadError) {
+		<div
+			class="rounded-lg border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-950"
+			data-testid="hub-load-error"
+		>
+			{{ loadError }}
+		</div>
+	}
+
+	@if (sweepErrorMessage(); as sweepError) {
+		<div
+			class="rounded-lg border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-950"
+			data-testid="sweep-error-banner"
+		>
+			{{ sweepError }}
+		</div>
+	}
+
+	@if (lastSweep(); as sweep) {
+		<div
+			class="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-950"
+			data-testid="sweep-result-banner"
+		>
+			Reconciliation sweep complete:
+			<strong>{{ sweep.newlyRaisedCount }}</strong>
+			{{
+				sweep.newlyRaisedCount === 1
+					? 'new exception'
+					: 'new exceptions'
+			}}
+			raised, <strong>{{ sweep.autoResolvedCount }}</strong>
+			auto-resolved.
+		</div>
+	}
+
+	<section
+		aria-labelledby="telemetry-heading"
+		class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs"
+	>
+		<h2 id="telemetry-heading" class="text-lg font-semibold text-slate-900">
+			Reconciliation Telemetry Strip
+		</h2>
+
+		@if (summary(); as metrics) {
+			<ul
+				class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
+			>
+				<li
+					class="relative rounded-lg border border-slate-200 bg-slate-50 px-4 py-3"
+				>
+					<span role="none" class="sr-only">
+						Ledger versus Gateway:
+						{{ metrics.totalLedgerEntries }} ledger entries,
+						{{ metrics.totalGatewaySettlements }} gateway
+						settlements, {{ metrics.matchedCount }} matched
+					</span>
+					<span
+						aria-hidden="true"
+						class="block text-xs font-medium text-slate-600"
+					>
+						Ledger vs. Gateway
+					</span>
+					<span
+						aria-hidden="true"
+						class="mt-1 block text-lg font-bold text-slate-900"
+					>
+						{{ metrics.totalLedgerEntries }} /
+						{{ metrics.totalGatewaySettlements }}
+					</span>
+					<span
+						aria-hidden="true"
+						class="mt-0.5 block text-xs text-slate-600"
+					>
+						{{ metrics.matchedCount }} matched
+					</span>
+				</li>
+
+				<li
+					class="relative rounded-lg border border-slate-200 bg-slate-50 px-4 py-3"
+				>
+					<span role="none" class="sr-only">
+						Open Exceptions: {{ metrics.openExceptionCount }} open,
+						{{ metrics.resolvedExceptionCount }} resolved
+					</span>
+					<span
+						aria-hidden="true"
+						class="block text-xs font-medium text-slate-600"
+					>
+						Open Exceptions
+					</span>
+					<span
+						aria-hidden="true"
+						class="mt-1 block text-lg font-bold text-slate-900"
+					>
+						{{ metrics.openExceptionCount }}
+					</span>
+					<span
+						aria-hidden="true"
+						class="mt-0.5 block text-xs text-slate-600"
+					>
+						{{ metrics.resolvedExceptionCount }} resolved
+					</span>
+				</li>
+
+				<li
+					class="relative rounded-lg border border-slate-200 bg-slate-50 px-4 py-3"
+				>
+					<span role="none" class="sr-only">
+						Expected versus Settled:
+						{{ metrics.totalExpectedCents | cents }} expected,
+						{{ metrics.totalSettledCents | cents }} settled
+					</span>
+					<span
+						aria-hidden="true"
+						class="block text-xs font-medium text-slate-600"
+					>
+						Expected vs. Settled
+					</span>
+					<span
+						aria-hidden="true"
+						class="mt-1 block text-lg font-bold text-slate-900"
+					>
+						{{ metrics.totalExpectedCents | cents }}
+					</span>
+					<span
+						aria-hidden="true"
+						class="mt-0.5 block text-xs text-slate-600"
+					>
+						Settled: {{ metrics.totalSettledCents | cents }}
+					</span>
+				</li>
+
+				<li
+					class="relative rounded-lg border border-slate-200 bg-slate-50 px-4 py-3"
+				>
+					<span role="none" class="sr-only">
+						Net Settlement Drift:
+						{{ metrics.netDriftCents | cents }} ({{
+							metrics.netDriftCents === 0
+								? 'Balanced'
+								: 'Drift Detected'
+						}})
+					</span>
+					<span
+						aria-hidden="true"
+						class="block text-xs font-medium text-slate-600"
+					>
+						Net Settlement Drift
+					</span>
+					<span
+						aria-hidden="true"
+						class="mt-1 block text-lg font-bold text-slate-900"
+					>
+						{{ metrics.netDriftCents | cents }}
+					</span>
+					<div aria-hidden="true" class="mt-1">
+						<ui-status-badge
+							[label]="
+								metrics.netDriftCents === 0
+									? 'Balanced'
+									: 'Drift Detected'
+							"
+							[icon]="metrics.netDriftCents === 0 ? '✓' : '≠'"
+							[tone]="
+								metrics.netDriftCents === 0
+									? 'success'
+									: 'warning'
+							"
+						/>
+					</div>
+				</li>
+			</ul>
+
+			<div class="mt-4 border-t border-slate-200 pt-4">
+				<h3
+					class="text-xs font-semibold tracking-wide text-slate-600 uppercase"
+				>
+					Open Exceptions by Type
+				</h3>
+				<ul class="mt-2.5 flex flex-wrap gap-2">
+					@for (type of exceptionTypeOrder; track type) {
+						@let badge = getExceptionTypeBadge(type);
+						@let openCount = getOpenCountForType(type);
+						<li
+							class="relative inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs"
+						>
+							<span role="none" class="sr-only">
+								{{ badge.label }}: {{ openCount }} open
+							</span>
+							<span aria-hidden="true">
+								<ui-status-badge
+									[label]="badge.label"
+									[icon]="badge.icon"
+									[tone]="badge.tone"
+								/>
+							</span>
+							<span
+								aria-hidden="true"
+								class="font-bold text-slate-900"
+							>
+								{{ openCount }}
+							</span>
+						</li>
+					}
+				</ul>
+			</div>
+		} @else {
+			<p class="mt-3 text-sm text-slate-600">
+				Loading reconciliation telemetry…
+			</p>
+		}
+	</section>
+
+	<section
+		aria-labelledby="chaos-panel-heading"
+		class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs"
+	>
+		<div class="flex flex-wrap items-start justify-between gap-4">
+			<div>
+				<h2
+					id="chaos-panel-heading"
+					class="text-lg font-semibold text-slate-900"
+				>
+					Live Chaos Simulator Controls
+				</h2>
+				<p class="mt-1 text-sm text-slate-600">
+					Every update is proxied through
+					<code class="font-mono text-xs">PUT /api/admin/chaos</code>
+					and recorded in the immutable audit log.
+				</p>
+			</div>
+
+			@if (hasUnsavedChanges()) {
+				<ui-status-badge label="Unsaved Changes" icon="●" tone="info" />
+			}
+		</div>
+
+		<div class="mt-5">
+			<h3
+				class="text-xs font-semibold tracking-wide text-slate-600 uppercase"
+			>
+				Quick Fault Presets
+			</h3>
+			<div class="mt-2 flex flex-wrap gap-2">
+				@for (preset of presets; track preset.id) {
+					<button
+						type="button"
+						[attr.aria-busy]="isSavingChaos() ? 'true' : null"
+						(click)="handleApplyPreset(preset)"
+						class="rounded-md border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+					>
+						{{ preset.label }}
+					</button>
+				}
+			</div>
+		</div>
+
+		<div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
+			<div class="space-y-5">
+				<div>
+					<label
+						for="chaos-failure-rate"
+						class="flex items-center justify-between text-sm font-medium text-slate-900"
+					>
+						<span>Gateway 503 Failure Rate</span>
+						<span
+							class="font-mono font-bold text-slate-900"
+							data-testid="chaos-failure-rate-value"
+						>
+							{{ draftChaos().gatewayFailureRatePercent }}%
+						</span>
+					</label>
+					<input
+						id="chaos-failure-rate"
+						type="range"
+						[min]="chaosBounds.MIN_FAILURE_RATE_PERCENT"
+						[max]="chaosBounds.MAX_FAILURE_RATE_PERCENT"
+						[step]="failureRateStep"
+						[value]="draftChaos().gatewayFailureRatePercent"
+						[attr.aria-label]="failureRateAriaLabel"
+						[attr.aria-valuetext]="failureRateValueText()"
+						(input)="handleFailureRateInput($event)"
+						class="mt-2 h-2 w-full cursor-pointer accent-slate-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600"
+					/>
+					<p aria-hidden="true" class="mt-1 text-xs text-slate-600">
+						{{ failureRateHint }}
+					</p>
+				</div>
+
+				<div>
+					<label
+						for="chaos-latency"
+						class="flex items-center justify-between text-sm font-medium text-slate-900"
+					>
+						<span>Artificial Gateway Latency</span>
+						<span
+							class="font-mono font-bold text-slate-900"
+							data-testid="chaos-latency-value"
+						>
+							{{ draftChaos().gatewayLatencyMs }} ms
+						</span>
+					</label>
+					<input
+						id="chaos-latency"
+						type="range"
+						[min]="chaosBounds.MIN_LATENCY_MS"
+						[max]="chaosBounds.MAX_LATENCY_MS"
+						[step]="latencyStep"
+						[value]="draftChaos().gatewayLatencyMs"
+						[attr.aria-label]="latencyAriaLabel"
+						[attr.aria-valuetext]="latencyValueText()"
+						(input)="handleLatencyInput($event)"
+						class="mt-2 h-2 w-full cursor-pointer accent-slate-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600"
+					/>
+					<p aria-hidden="true" class="mt-1 text-xs text-slate-600">
+						{{ latencyHint }}
+					</p>
+				</div>
+
+				<div>
+					<label
+						for="chaos-drift"
+						class="flex items-center justify-between text-sm font-medium text-slate-900"
+					>
+						<span>Settlement Amount Drift</span>
+						<span
+							class="font-mono font-bold text-slate-900"
+							data-testid="chaos-drift-value"
+						>
+							{{ driftDisplayLabel() }}
+						</span>
+					</label>
+					<input
+						id="chaos-drift"
+						type="range"
+						[min]="-driftSliderMaxAbs"
+						[max]="driftSliderMaxAbs"
+						[step]="driftSliderStep"
+						[value]="draftChaos().amountDriftCents"
+						[attr.aria-label]="driftAriaLabel"
+						[attr.aria-valuetext]="driftValueText()"
+						(input)="handleDriftInput($event)"
+						class="mt-2 h-2 w-full cursor-pointer accent-slate-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600"
+					/>
+					<p aria-hidden="true" class="mt-1 text-xs text-slate-600">
+						{{ driftHint }}
+					</p>
+				</div>
+			</div>
+
+			<div class="space-y-4">
+				<div class="rounded-lg border border-slate-200 bg-slate-50 p-4">
+					<ui-toggle-switch
+						id="chaos-duplicate-webhook"
+						label="Inject duplicate settlement webhooks"
+						hint="Sends a second distinct settlement transaction for the same payment to trigger DUPLICATE_CHARGE."
+						[checked]="draftChaos().injectDuplicateWebhook"
+						(checkedChange)="handleDuplicateToggle($event)"
+					/>
+				</div>
+
+				<div class="rounded-lg border border-slate-200 bg-slate-50 p-4">
+					<ui-toggle-switch
+						id="chaos-drop-webhook"
+						label="Drop outbound settlement webhooks"
+						hint="Authorizes the charge without sending a settlement callback to trigger MISSING_SETTLEMENT."
+						[checked]="draftChaos().dropSettlementWebhook"
+						(checkedChange)="handleDropToggle($event)"
+					/>
+				</div>
+
+				@if (chaosErrorMessage(); as chaosError) {
+					<div
+						class="rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-950"
+						data-testid="chaos-error-banner"
+					>
+						{{ chaosError }}
+					</div>
+				}
+
+				<div class="flex flex-wrap items-center gap-3 pt-1">
+					<button
+						type="button"
+						[attr.aria-busy]="isSavingChaos() ? 'true' : null"
+						(click)="handleApplyChaos()"
+						[class]="
+							isSavingChaos()
+								? 'cursor-wait rounded-md border border-slate-900 bg-slate-900 px-4 py-2 text-sm font-semibold text-white opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+								: 'rounded-md border border-slate-900 bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+						"
+					>
+						Apply Chaos Settings
+					</button>
+
+					<button
+						type="button"
+						[attr.aria-busy]="isResettingChaos() ? 'true' : null"
+						(click)="handleResetChaos()"
+						[class]="
+							isResettingChaos()
+								? 'cursor-wait rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+								: 'rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+						"
+					>
+						Reset to Healthy
+					</button>
+				</div>
+			</div>
+		</div>
+	</section>
+</div>

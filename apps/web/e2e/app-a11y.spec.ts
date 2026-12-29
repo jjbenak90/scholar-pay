@@ -205,6 +205,44 @@ test.describe('ScholarPay app shell accessibility, navigation, and responsivenes
 			await route.abort();
 		});
 
+		await page.route('**/api/admin/chaos', async (route) => {
+			await route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({
+					gatewayFailureRatePercent: 0,
+					gatewayLatencyMs: 0,
+					injectDuplicateWebhook: false,
+					dropSettlementWebhook: false,
+					amountDriftCents: 0,
+				}),
+			});
+		});
+
+		await page.route('**/api/reconciliation/summary', async (route) => {
+			await route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({
+					totalLedgerEntries: 4,
+					totalGatewaySettlements: 4,
+					matchedCount: 4,
+					openExceptionCount: 0,
+					resolvedExceptionCount: 1,
+					totalExpectedCents: 337_800,
+					totalSettledCents: 337_800,
+					netDriftCents: 0,
+					openByType: {
+						MISSING_SETTLEMENT: 0,
+						DUPLICATE_CHARGE: 0,
+						AMOUNT_MISMATCH: 0,
+						ORPHAN_SETTLEMENT: 0,
+						DLQ_FAILURE: 0,
+					},
+				}),
+			});
+		});
+
 		await page.goto('/');
 		await expect(
 			page.getByRole('heading', {

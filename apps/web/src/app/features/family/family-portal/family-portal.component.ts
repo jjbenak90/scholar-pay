@@ -317,6 +317,9 @@ export class FamilyPortalComponent {
 	}
 
 	protected handleSignInFamily(): void {
+		if (this.authService.isLoading()) {
+			return;
+		}
 		this.errorMessage.set(null);
 		this.authService.switchPersona('Family').subscribe({
 			next: (session) => {
@@ -336,6 +339,9 @@ export class FamilyPortalComponent {
 	}
 
 	protected handleRefresh(): void {
+		if (this.isLoadingData()) {
+			return;
+		}
 		this.loadPortalData();
 	}
 
@@ -356,6 +362,9 @@ export class FamilyPortalComponent {
 		enrollment: StudentEnrollment,
 		enabled: boolean
 	): void {
+		if (this.updatingAutopayId() === enrollment.id) {
+			return;
+		}
 		const fallbackMethod =
 			this.paymentMethods().find((m) => m.isDefault) ??
 			this.paymentMethods()[0];
@@ -406,6 +415,9 @@ export class FamilyPortalComponent {
 	}
 
 	protected handleSubmitPayment(): void {
+		if (this.isPaymentActionBusy()) {
+			return;
+		}
 		const request = this.buildValidatedPaymentRequest();
 		if (!request) {
 			return;
@@ -447,6 +459,9 @@ export class FamilyPortalComponent {
 	}
 
 	protected handleTestDuplicateClick(): void {
+		if (this.isPaymentActionBusy()) {
+			return;
+		}
 		const request = this.buildValidatedPaymentRequest();
 		if (!request) {
 			return;
@@ -507,6 +522,9 @@ export class FamilyPortalComponent {
 	}
 
 	protected handleSavePaymentMethod(): void {
+		if (this.isSavingMethod()) {
+			return;
+		}
 		this.methodSubmitted.set(true);
 		this.methodForm.markAllAsTouched();
 		if (this.methodForm.invalid) {
@@ -581,6 +599,22 @@ export class FamilyPortalComponent {
 	}
 
 	private buildValidatedPaymentRequest(): SubmitPaymentRequest | null {
+		if (this.payableInstallments().length === 0) {
+			const msg =
+				'No due or failed installments are available to pay for the selected enrollment.';
+			this.paymentErrorMessage.set(msg);
+			this.announcer.announce(msg, 'assertive');
+			return null;
+		}
+
+		if (this.paymentMethods().length === 0) {
+			const msg =
+				'Save a tokenized payment method before submitting a payment.';
+			this.paymentErrorMessage.set(msg);
+			this.announcer.announce(msg, 'assertive');
+			return null;
+		}
+
 		this.paymentForm.markAllAsTouched();
 		if (this.paymentForm.invalid) {
 			const msg =
@@ -622,8 +656,12 @@ export class FamilyPortalComponent {
 					this.payments.set(payments);
 					this.seedPaymentFormDefaults(enrollments, paymentMethods);
 					this.isLoadingData.set(false);
+					const enrollmentNoun =
+						enrollments.length === 1 ? 'enrollment' : 'enrollments';
+					const methodNoun =
+						paymentMethods.length === 1 ? 'method' : 'methods';
 					this.announcer.announce(
-						`Loaded ${enrollments.length} tuition enrollments and ${paymentMethods.length} saved payment methods.`,
+						`Loaded ${enrollments.length} tuition ${enrollmentNoun} and ${paymentMethods.length} saved payment ${methodNoun}.`,
 						'polite'
 					);
 				},

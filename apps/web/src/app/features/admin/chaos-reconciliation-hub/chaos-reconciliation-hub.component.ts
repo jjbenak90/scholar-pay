@@ -1,0 +1,454 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import {
+	ChangeDetectionStrategy,
+	Component,
+	DestroyRef,
+	computed,
+	inject,
+	signal,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { forkJoin } from 'rxjs';
+import {
+	API_BASE_URLS,
+	CHAOS_BOUNDS,
+	DEFAULT_CHAOS_CONFIG,
+	getExceptionBadge,
+} from '../../../core/constants/domain.constants';
+import type {
+	ChaosSettings,
+	ReconciliationExceptionType,
+	ReconciliationSummary,
+	ReconciliationSweepResponse,
+} from '../../../core/models/domain.models';
+import { LiveAnnouncerService } from '../../../core/services/live-announcer.service';
+import { ReconciliationApiService } from '../../../core/services/reconciliation-api.service';
+import {
+	StatusBadgeComponent,
+	ToggleSwitchComponent,
+} from '../../../primitives';
+import { CentsPipe, formatCents } from '../../../shared/pipes/cents.pipe';
+
+export const FAILURE_RATE_STEP_PERCENT = 5 as const;
+export const LATENCY_STEP_MS = 250 as const;
+export const DRIFT_SLIDER_MAX_ABS_CENTS = 10_000 as const;
+export const DRIFT_SLIDER_STEP_CENTS = 50 as const;
+export const SWEEP_DEFAULT_GRACE_SECONDS = 0 as const;
+
+export const EXCEPTION_TYPE_ORDER: readonly ReconciliationExceptionType[] = [
+	'MISSING_SETTLEMENT',
+	'DUPLICATE_CHARGE',
+	'AMOUNT_MISMATCH',
+	'ORPHAN_SETTLEMENT',
+	'DLQ_FAILURE',
+] as const;
+
+export interface ChaosPreset {
+	readonly id: string;
+	readonly label: string;
+	readonly description: string;
+	readonly settings: ChaosSettings;
+}
+
+export const CHAOS_PRESETS: readonly ChaosPreset[] = [
+	{
+		id: 'outage-50',
+		label: '50% Gateway 503 Outage',
+		description: 'Exercises Polly exponential backoff and RabbitMQ DLQ.',
+		settings: {
+			gatewayFailureRatePercent: 50,
+			gatewayLatencyMs: 500,
+			injectDuplicateWebhook: false,
+			dropSettlementWebhook: false,
+			amountDriftCents: 0,
+		},
+	},
+	{
+		id: 'dropped-settlement',
+		label: 'Drop Settlement Webhooks',
+		description: 'Suppresses webhooks to trigger MISSING_SETTLEMENT.',
+		settings: {
+			gatewayFailureRatePercent: 0,
+			gatewayLatencyMs: 0,
+			injectDuplicateWebhook: false,
+			dropSettlementWebhook: true,
+			amountDriftCents: 0,
+		},
+	},
+	{
+		id: 'dup-and-drift',
+		label: 'Duplicate Webhook + $5 Drift',
+		description: 'Triggers DUPLICATE_CHARGE and AMOUNT_MISMATCH together.',
+		settings: {
+			gatewayFailureRatePercent: 0,
+			gatewayLatencyMs: 0,
+			injectDuplicateWebhook: true,
+			dropSettlementWebhook: false,
+			amountDriftCents: 500,
+		},
+	},
+] as const;
+
+const FAILURE_RATE_HINT =
+	'Percentage of charge attempts returning HTTP 503 to exercise Polly retries and RabbitMQ DLQ.';
+const LATENCY_HINT =
+	'Extra artificial processor delay added before Gateway.Mock responds.';
+const DRIFT_HINT =
+	'Integer-cent variance injected into outbound settlement webhooks to trigger AMOUNT_MISMATCH.';
+
+export function isChaosActive(settings: ChaosSettings): boolean {
+	return (
+		settings.gatewayFailureRatePercent > 0 ||
+		settings.gatewayLatencyMs > 0 ||
+		settings.injectDuplicateWebhook ||
+		settings.dropSettlementWebhook ||
+		settings.amountDriftCents !== 0
+	);
+}
+
+export function formatFailureRateValueText(percent: number): string {
+	if (percent <= 0) {
+		return '0 percent failure rate, healthy';
+	}
+	return `${percent} percent HTTP 503 failure rate`;
+}
+
+export function formatLatencyValueText(latencyMs: number): string {
+	if (latencyMs <= 0) {
+		return 'No artificial delay';
+	}
+	return `${latencyMs.toLocaleString('en-US')} milliseconds artificial delay`;
+}
+
+export function formatDriftValueText(driftCents: number): string {
+	if (driftCents === 0) {
+		return 'No amount drift';
+	}
+	const prefix = driftCents > 0 ? '+' : '-';
+	return `${prefix}${formatCents(Math.abs(driftCents))} settlement drift`;
+}
+
+function pluralize(count: number, singular: string, plural: string): string {
+	return count === 1 ? singular : plural;
+}
+
+function extractApiErrorMessage(error: unknown, fallback: string): string {
+	if (error instanceof HttpErrorResponse) {
+		const payload = error.error as Record<string, unknown> | null;
+		if (payload && typeof payload['detail'] === 'string') {
+			return payload['detail'];
+		}
+		if (payload && typeof payload['error'] === 'string') {
+			return payload['error'];
+		}
+		if (payload && typeof payload['title'] === 'string') {
+			return payload['title'];
+		}
+	}
+	return fallback;
+}
+
+function areChaosSettingsEqual(a: ChaosSettings, b: ChaosSettings): boolean {
+	return (
+		a.gatewayFailureRatePercent === b.gatewayFailureRatePercent &&
+		a.gatewayLatencyMs === b.gatewayLatencyMs &&
+		a.injectDuplicateWebhook === b.injectDuplicateWebhook &&
+		a.dropSettlementWebhook === b.dropSettlementWebhook &&
+		a.amountDriftCents === b.amountDriftCents
+	);
+}
+
+@Component({
+	selector: 'app-chaos-reconciliation-hub',
+	standalone: true,
+	imports: [StatusBadgeComponent, ToggleSwitchComponent, CentsPipe],
+	templateUrl: './chaos-reconciliation-hub.component.html',
+	changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class ChaosReconciliationHubComponent {
+	private readonly reconciliationApi = inject(ReconciliationApiService);
+	private readonly announcer = inject(LiveAnnouncerService);
+	private readonly destroyRef = inject(DestroyRef);
+
+	protected readonly aspireDashboardUrl = API_BASE_URLS.ASPIRE_DASHBOARD;
+	protected readonly chaosBounds = CHAOS_BOUNDS;
+	protected readonly failureRateStep = FAILURE_RATE_STEP_PERCENT;
+	protected readonly latencyStep = LATENCY_STEP_MS;
+	protected readonly driftSliderMaxAbs = DRIFT_SLIDER_MAX_ABS_CENTS;
+	protected readonly driftSliderStep = DRIFT_SLIDER_STEP_CENTS;
+	protected readonly presets = CHAOS_PRESETS;
+	protected readonly exceptionTypeOrder = EXCEPTION_TYPE_ORDER;
+
+	protected readonly failureRateHint = FAILURE_RATE_HINT;
+	protected readonly latencyHint = LATENCY_HINT;
+	protected readonly driftHint = DRIFT_HINT;
+
+	protected readonly failureRateAriaLabel = `Gateway 503 failure rate — ${FAILURE_RATE_HINT}`;
+	protected readonly latencyAriaLabel = `Artificial gateway latency — ${LATENCY_HINT}`;
+	protected readonly driftAriaLabel = `Settlement amount drift — ${DRIFT_HINT}`;
+
+	protected readonly activeChaos = signal<ChaosSettings>({
+		...DEFAULT_CHAOS_CONFIG,
+	});
+	protected readonly draftChaos = signal<ChaosSettings>({
+		...DEFAULT_CHAOS_CONFIG,
+	});
+	protected readonly summary = signal<ReconciliationSummary | null>(null);
+	protected readonly lastSweep = signal<ReconciliationSweepResponse | null>(
+		null
+	);
+
+	protected readonly isLoading = signal(false);
+	protected readonly isSavingChaos = signal(false);
+	protected readonly isResettingChaos = signal(false);
+	protected readonly isRunningSweep = signal(false);
+
+	protected readonly loadErrorMessage = signal<string | null>(null);
+	protected readonly chaosErrorMessage = signal<string | null>(null);
+	protected readonly sweepErrorMessage = signal<string | null>(null);
+
+	protected readonly chaosActive = computed(() =>
+		isChaosActive(this.activeChaos())
+	);
+
+	protected readonly hasUnsavedChanges = computed(
+		() => !areChaosSettingsEqual(this.activeChaos(), this.draftChaos())
+	);
+
+	protected readonly failureRateValueText = computed(() =>
+		formatFailureRateValueText(this.draftChaos().gatewayFailureRatePercent)
+	);
+
+	protected readonly latencyValueText = computed(() =>
+		formatLatencyValueText(this.draftChaos().gatewayLatencyMs)
+	);
+
+	protected readonly driftValueText = computed(() =>
+		formatDriftValueText(this.draftChaos().amountDriftCents)
+	);
+
+	protected readonly driftDisplayLabel = computed(() => {
+		const drift = this.draftChaos().amountDriftCents;
+		if (drift === 0) {
+			return '$0.00';
+		}
+		const prefix = drift > 0 ? '+' : '-';
+		return `${prefix}${formatCents(Math.abs(drift))}`;
+	});
+
+	constructor() {
+		this.loadHubData();
+	}
+
+	protected getExceptionTypeBadge(type: ReconciliationExceptionType) {
+		return getExceptionBadge(type);
+	}
+
+	protected getOpenCountForType(type: ReconciliationExceptionType): number {
+		return this.summary()?.openByType[type] ?? 0;
+	}
+
+	protected handleRefresh(): void {
+		if (this.isLoading()) {
+			return;
+		}
+		this.loadHubData();
+	}
+
+	protected handleFailureRateInput(event: Event): void {
+		const value = Number((event.target as HTMLInputElement).value);
+		this.draftChaos.update((current) => ({
+			...current,
+			gatewayFailureRatePercent: value,
+		}));
+	}
+
+	protected handleLatencyInput(event: Event): void {
+		const value = Number((event.target as HTMLInputElement).value);
+		this.draftChaos.update((current) => ({
+			...current,
+			gatewayLatencyMs: value,
+		}));
+	}
+
+	protected handleDriftInput(event: Event): void {
+		const value = Number((event.target as HTMLInputElement).value);
+		this.draftChaos.update((current) => ({
+			...current,
+			amountDriftCents: value,
+		}));
+	}
+
+	protected handleDuplicateToggle(enabled: boolean): void {
+		this.draftChaos.update((current) => ({
+			...current,
+			injectDuplicateWebhook: enabled,
+		}));
+	}
+
+	protected handleDropToggle(enabled: boolean): void {
+		this.draftChaos.update((current) => ({
+			...current,
+			dropSettlementWebhook: enabled,
+		}));
+	}
+
+	protected handleApplyPreset(preset: ChaosPreset): void {
+		if (this.isSavingChaos() || this.isResettingChaos()) {
+			return;
+		}
+		this.draftChaos.set({ ...preset.settings });
+		this.persistChaosSettings(
+			preset.settings,
+			`Applied preset ${preset.label}.`
+		);
+	}
+
+	protected handleApplyChaos(): void {
+		if (this.isSavingChaos() || this.isResettingChaos()) {
+			return;
+		}
+		const target = this.draftChaos();
+		const statusLabel = isChaosActive(target)
+			? 'Chaos fault injection updated.'
+			: 'Chaos settings updated to healthy baseline.';
+		this.persistChaosSettings(target, statusLabel);
+	}
+
+	protected handleResetChaos(): void {
+		if (this.isResettingChaos() || this.isSavingChaos()) {
+			return;
+		}
+
+		this.isResettingChaos.set(true);
+		this.chaosErrorMessage.set(null);
+
+		this.reconciliationApi
+			.resetChaosSettings()
+			.pipe(takeUntilDestroyed(this.destroyRef))
+			.subscribe({
+				next: (resetSettings) => {
+					this.activeChaos.set(resetSettings);
+					this.draftChaos.set({ ...resetSettings });
+					this.isResettingChaos.set(false);
+					this.announcer.announce(
+						'Chaos simulator reset to healthy baseline.',
+						'polite'
+					);
+				},
+				error: (error: unknown) => {
+					const msg = extractApiErrorMessage(
+						error,
+						'Unable to reset Chaos Simulator settings.'
+					);
+					this.isResettingChaos.set(false);
+					this.chaosErrorMessage.set(msg);
+					this.announcer.announce(msg, 'assertive');
+				},
+			});
+	}
+
+	protected handleRunSweep(): void {
+		if (this.isRunningSweep()) {
+			return;
+		}
+
+		this.isRunningSweep.set(true);
+		this.sweepErrorMessage.set(null);
+
+		this.reconciliationApi
+			.runSweep({ gracePeriodSeconds: SWEEP_DEFAULT_GRACE_SECONDS })
+			.pipe(takeUntilDestroyed(this.destroyRef))
+			.subscribe({
+				next: (result) => {
+					this.lastSweep.set(result);
+					this.summary.set(result.summary);
+					this.isRunningSweep.set(false);
+					const raisedNoun = pluralize(
+						result.newlyRaisedCount,
+						'exception',
+						'exceptions'
+					);
+					this.announcer.announce(
+						`Reconciliation sweep completed: ${result.newlyRaisedCount} new ${raisedNoun} raised, ${result.autoResolvedCount} auto-resolved.`,
+						'polite'
+					);
+				},
+				error: (error: unknown) => {
+					const msg = extractApiErrorMessage(
+						error,
+						'Unable to run reconciliation sweep.'
+					);
+					this.isRunningSweep.set(false);
+					this.sweepErrorMessage.set(msg);
+					this.announcer.announce(msg, 'assertive');
+				},
+			});
+	}
+
+	private persistChaosSettings(
+		settings: ChaosSettings,
+		successMessage: string
+	): void {
+		this.isSavingChaos.set(true);
+		this.chaosErrorMessage.set(null);
+
+		this.reconciliationApi
+			.updateChaosSettings(settings)
+			.pipe(takeUntilDestroyed(this.destroyRef))
+			.subscribe({
+				next: (saved) => {
+					this.activeChaos.set(saved);
+					this.draftChaos.set({ ...saved });
+					this.isSavingChaos.set(false);
+					this.announcer.announce(successMessage, 'polite');
+				},
+				error: (error: unknown) => {
+					const msg = extractApiErrorMessage(
+						error,
+						'Unable to update Chaos Simulator settings. Ensure Reconciliation API and Gateway Mock are running.'
+					);
+					this.isSavingChaos.set(false);
+					this.chaosErrorMessage.set(msg);
+					this.announcer.announce(msg, 'assertive');
+				},
+			});
+	}
+
+	private loadHubData(): void {
+		this.isLoading.set(true);
+		this.loadErrorMessage.set(null);
+
+		forkJoin({
+			chaos: this.reconciliationApi.getChaosSettings(),
+			summary: this.reconciliationApi.getSummary(),
+		})
+			.pipe(takeUntilDestroyed(this.destroyRef))
+			.subscribe({
+				next: ({ chaos, summary }) => {
+					this.activeChaos.set(chaos);
+					this.draftChaos.set({ ...chaos });
+					this.summary.set(summary);
+					this.isLoading.set(false);
+					const exceptionNoun = pluralize(
+						summary.openExceptionCount,
+						'open exception',
+						'open exceptions'
+					);
+					this.announcer.announce(
+						`Loaded reconciliation telemetry: ${summary.openExceptionCount} ${exceptionNoun}.`,
+						'polite'
+					);
+				},
+				error: (error: unknown) => {
+					const msg = extractApiErrorMessage(
+						error,
+						'Unable to load Chaos Simulator and reconciliation telemetry. Ensure Reconciliation API and Gateway Mock are running.'
+					);
+					this.isLoading.set(false);
+					this.loadErrorMessage.set(msg);
+					this.announcer.announce(msg, 'assertive');
+				},
+			});
+	}
+}

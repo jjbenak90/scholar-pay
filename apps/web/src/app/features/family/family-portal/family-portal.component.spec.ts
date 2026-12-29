@@ -250,7 +250,7 @@ describe('FamilyPortalComponent', () => {
 			})
 		).toBeInTheDocument();
 		expect(announcer.politeMessage()).toMatch(
-			/loaded 1 tuition enrollments/i
+			/loaded 1 tuition enrollment and 1 saved payment method/i
 		);
 	});
 
@@ -271,6 +271,10 @@ describe('FamilyPortalComponent', () => {
 			name: /submit payment/i,
 		});
 		await user.click(submitBtn);
+		fixture.detectChanges();
+
+		expect(submitBtn).toBeEnabled();
+		expect(submitBtn).toHaveAttribute('aria-busy', 'true');
 
 		const paymentReq = httpTesting.expectOne({
 			method: 'POST',

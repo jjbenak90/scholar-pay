@@ -21,11 +21,15 @@
 			@if (authService.isAuthenticated()) {
 				<button
 					type="button"
-					[disabled]="isLoadingData()"
+					[attr.aria-busy]="isLoadingData() ? 'true' : null"
 					(click)="handleRefresh()"
-					class="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-50"
+					[class]="
+						isLoadingData()
+							? 'cursor-wait rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-800 opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+							: 'rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+					"
 				>
-					{{ isLoadingData() ? 'Refreshing…' : 'Refresh Portal' }}
+					Refresh Portal
 				</button>
 			}
 		</div>
@@ -41,9 +45,13 @@
 				</p>
 				<button
 					type="button"
-					[disabled]="authService.isLoading()"
+					[attr.aria-busy]="authService.isLoading() ? 'true' : null"
 					(click)="handleSignInFamily()"
-					class="mt-3 shrink-0 rounded-md border border-slate-900 bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-50 sm:mt-0"
+					[class]="
+						authService.isLoading()
+							? 'mt-3 shrink-0 cursor-wait rounded-md border border-slate-900 bg-slate-900 px-4 py-2 text-sm font-semibold text-white opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 sm:mt-0'
+							: 'mt-3 shrink-0 rounded-md border border-slate-900 bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 sm:mt-0'
+					"
 				>
 					Sign in as Family Persona
 				</button>
@@ -115,10 +123,6 @@
 										"
 										hint="Automatically pays due installments using your default saved token."
 										[checked]="enrollment.autopayEnabled"
-										[disabled]="
-											updatingAutopayId() ===
-											enrollment.id
-										"
 										(checkedChange)="
 											handleAutopayToggle(
 												enrollment,
@@ -448,35 +452,31 @@
 					<div class="flex flex-wrap items-center gap-3 pt-1">
 						<button
 							type="submit"
-							[disabled]="
-								isPaymentActionBusy() ||
-								payableInstallments().length === 0 ||
-								paymentMethods().length === 0
+							[attr.aria-busy]="
+								isSubmittingPayment() ? 'true' : null
 							"
-							class="rounded-md border border-slate-900 bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-50"
+							[class]="
+								isPaymentActionBusy()
+									? 'cursor-wait rounded-md border border-slate-900 bg-slate-900 px-4 py-2 text-sm font-semibold text-white opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+									: 'rounded-md border border-slate-900 bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+							"
 						>
-							{{
-								isSubmittingPayment()
-									? 'Submitting…'
-									: 'Submit Payment'
-							}}
+							Submit Payment
 						</button>
 
 						<button
 							type="button"
-							[disabled]="
-								isPaymentActionBusy() ||
-								payableInstallments().length === 0 ||
-								paymentMethods().length === 0
+							[attr.aria-busy]="
+								isTestingDuplicate() ? 'true' : null
 							"
 							(click)="handleTestDuplicateClick()"
-							class="rounded-md border border-indigo-700 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-950 hover:bg-indigo-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-50"
+							[class]="
+								isPaymentActionBusy()
+									? 'cursor-wait rounded-md border border-indigo-700 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-950 opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+									: 'rounded-md border border-indigo-700 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-950 hover:bg-indigo-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+							"
 						>
-							{{
-								isTestingDuplicate()
-									? 'Testing Replay…'
-									: 'Test Duplicate Click'
-							}}
+							Test Duplicate Click
 						</button>
 					</div>
 				</form>
@@ -718,14 +718,14 @@
 
 						<button
 							type="submit"
-							[disabled]="isSavingMethod()"
-							class="rounded-md border border-slate-900 bg-slate-900 px-3.5 py-1.5 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-50"
-						>
-							{{
+							[attr.aria-busy]="isSavingMethod() ? 'true' : null"
+							[class]="
 								isSavingMethod()
-									? 'Saving…'
-									: 'Save Tokenized Method'
-							}}
+									? 'cursor-wait rounded-md border border-slate-900 bg-slate-900 px-3.5 py-1.5 text-sm font-semibold text-white opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+									: 'rounded-md border border-slate-900 bg-slate-900 px-3.5 py-1.5 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+							"
+						>
+							Save Tokenized Method
 						</button>
 					</div>
 				</form>

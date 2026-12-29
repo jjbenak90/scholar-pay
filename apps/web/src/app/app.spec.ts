@@ -105,16 +105,56 @@ describe('App shell', () => {
 		expect(screen.getByRole('main')).toHaveFocus();
 	});
 
-	function flushOptionalFamilyPortalLoads(): void {
-		const portalUrls = [
+	function flushOptionalRouteLoads(): void {
+		const arrayUrls = [
 			`${API_BASE_URLS.BILLING}/api/institutions`,
 			`${API_BASE_URLS.BILLING}/api/enrollments`,
 			`${API_BASE_URLS.BILLING}/api/payment-methods`,
 			`${API_BASE_URLS.BILLING}/api/payments`,
 		];
-		for (const url of portalUrls) {
+		for (const url of arrayUrls) {
 			for (const req of httpTesting.match({ method: 'GET', url })) {
-				req.flush([]);
+				if (!req.cancelled) {
+					req.flush([]);
+				}
+			}
+		}
+		for (const req of httpTesting.match({
+			method: 'GET',
+			url: `${API_BASE_URLS.RECONCILIATION}/api/admin/chaos`,
+		})) {
+			if (!req.cancelled) {
+				req.flush({
+					gatewayFailureRatePercent: 0,
+					gatewayLatencyMs: 0,
+					injectDuplicateWebhook: false,
+					dropSettlementWebhook: false,
+					amountDriftCents: 0,
+				});
+			}
+		}
+		for (const req of httpTesting.match({
+			method: 'GET',
+			url: `${API_BASE_URLS.RECONCILIATION}/api/reconciliation/summary`,
+		})) {
+			if (!req.cancelled) {
+				req.flush({
+					totalLedgerEntries: 0,
+					totalGatewaySettlements: 0,
+					matchedCount: 0,
+					openExceptionCount: 0,
+					resolvedExceptionCount: 0,
+					totalExpectedCents: 0,
+					totalSettledCents: 0,
+					netDriftCents: 0,
+					openByType: {
+						MISSING_SETTLEMENT: 0,
+						DUPLICATE_CHARGE: 0,
+						AMOUNT_MISMATCH: 0,
+						ORPHAN_SETTLEMENT: 0,
+						DLQ_FAILURE: 0,
+					},
+				});
 			}
 		}
 	}
@@ -140,7 +180,7 @@ describe('App shell', () => {
 			expiresAtUtc: '2026-12-26T00:00:00Z',
 		});
 		fixture.detectChanges();
-		flushOptionalFamilyPortalLoads();
+		flushOptionalRouteLoads();
 
 		expect(
 			await screen.findByRole('link', { name: /plans & autopay/i })
@@ -159,7 +199,7 @@ describe('App shell', () => {
 		const signOutButton = screen.getByRole('button', { name: /sign out/i });
 		await user.click(signOutButton);
 		fixture.detectChanges();
-		flushOptionalFamilyPortalLoads();
+		flushOptionalRouteLoads();
 
 		expect(
 			screen.queryByRole('link', { name: /reconciliation/i })
@@ -187,7 +227,7 @@ describe('App shell', () => {
 			expiresAtUtc: '2026-12-26T00:00:00Z',
 		});
 		fixture.detectChanges();
-		flushOptionalFamilyPortalLoads();
+		flushOptionalRouteLoads();
 		fixture.detectChanges();
 
 		expect(
