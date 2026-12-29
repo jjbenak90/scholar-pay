@@ -7,7 +7,7 @@ import {
 import { TestBed } from '@angular/core/testing';
 import { render, screen } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { API_BASE_URLS } from '../../../core/constants/domain.constants';
 import type {
 	AuditEntry,
@@ -636,5 +636,88 @@ describe('ChaosReconciliationHubComponent', () => {
 			screen.queryByTestId('exceptions-error-banner')
 		).not.toBeInTheDocument();
 		expect(screen.getAllByText('EXC-1001')).toHaveLength(2);
+	});
+
+	it('opens the Reconciliation Diff Drawer, renders side-by-side snapshots, copies traceId, shows terminal resolution record, and restores focus on Escape', async () => {
+		const user = userEvent.setup();
+		const writeTextMock = vi
+			.fn<(text: string) => Promise<void>>()
+			.mockResolvedValue(undefined);
+		Object.defineProperty(navigator, 'clipboard', {
+			value: { writeText: writeTextMock },
+			configurable: true,
+		});
+
+		const { fixture } = await renderHub();
+		flushInitialLoads(makeChaosSettings(), makeSummary(), [
+			makeException(),
+			makeException({
+				id: 'EXC-2002',
+				paymentId: 'PAY-2002',
+				status: 'Resolved',
+				internalSnapshotJson: null,
+				gatewaySnapshotJson: null,
+				resolvedBy: 'admin-demo-01',
+				resolutionReasonCode: 'MANUAL_BANK_VERIFICATION',
+				resolutionNotes: 'Confirmed with settlement bank.',
+			}),
+		]);
+		fixture.detectChanges();
+
+		const inspectBtn = screen.getByRole('button', {
+			name: /inspect diff for exc-1001/i,
+		});
+		await user.click(inspectBtn);
+		fixture.detectChanges();
+		await Promise.resolve();
+
+		const drawer = await screen.findByRole('dialog', {
+			name: /exception exc-1001 — pay-1001/i,
+		});
+		expect(drawer).toBeInTheDocument();
+		expect(
+			screen.getByTestId('drawer-internal-snapshot')
+		).toHaveTextContent('"amountCents": 84450');
+		expect(screen.getByTestId('drawer-gateway-snapshot')).toHaveTextContent(
+			'"settledAmountCents": 84950'
+		);
+
+		await user.click(
+			screen.getByRole('button', { name: /copy trace id/i })
+		);
+		expect(writeTextMock).toHaveBeenCalledWith('trace-exc-1001');
+		expect(announcer.politeMessage()).toBe(
+			'Copied trace ID trace-exc-1001 to clipboard.'
+		);
+
+		writeTextMock.mockRejectedValueOnce(new Error('Clipboard blocked'));
+		await user.click(
+			screen.getByRole('button', { name: /copy trace id/i })
+		);
+		fixture.detectChanges();
+		expect(
+			await screen.findByTestId('drawer-error-banner')
+		).toHaveTextContent(/unable to copy trace id/i);
+
+		await user.keyboard('{Escape}');
+		fixture.detectChanges();
+		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+		expect(inspectBtn).toHaveFocus();
+
+		await user.click(
+			screen.getByRole('button', { name: /inspect diff for exc-2002/i })
+		);
+		fixture.detectChanges();
+		await Promise.resolve();
+
+		expect(
+			screen.getByTestId('drawer-internal-snapshot')
+		).toHaveTextContent(/no internal ledger record exists/i);
+		expect(screen.getByTestId('drawer-gateway-snapshot')).toHaveTextContent(
+			/no gateway settlement webhook has been received/i
+		);
+		expect(
+			screen.getByTestId('drawer-resolution-record')
+		).toHaveTextContent(/manual_bank_verification/i);
 	});
 });

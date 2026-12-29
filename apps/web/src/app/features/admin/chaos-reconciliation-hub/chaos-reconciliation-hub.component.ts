@@ -34,6 +34,7 @@ import {
 	type ReconciliationExceptionFilters,
 } from '../../../core/services/reconciliation-api.service';
 import {
+	DrawerComponent,
 	SegmentedControlComponent,
 	StatusBadgeComponent,
 	ToggleSwitchComponent,
@@ -41,6 +42,7 @@ import {
 	type StatusBadgeTone,
 } from '../../../primitives';
 import { CentsPipe, formatCents } from '../../../shared/pipes/cents.pipe';
+import { PrettyJsonPipe } from '../../../shared/pipes/pretty-json.pipe';
 
 export const FAILURE_RATE_STEP_PERCENT = 5 as const;
 export const LATENCY_STEP_MS = 250 as const;
@@ -227,10 +229,12 @@ function areChaosSettingsEqual(a: ChaosSettings, b: ChaosSettings): boolean {
 	selector: 'app-chaos-reconciliation-hub',
 	standalone: true,
 	imports: [
+		DrawerComponent,
 		SegmentedControlComponent,
 		StatusBadgeComponent,
 		ToggleSwitchComponent,
 		CentsPipe,
+		PrettyJsonPipe,
 	],
 	templateUrl: './chaos-reconciliation-hub.component.html',
 	changeDetection: ChangeDetectionStrategy.OnPush,
@@ -279,6 +283,11 @@ export class ChaosReconciliationHubComponent {
 	);
 	protected readonly paymentIdFilter = signal('');
 
+	protected readonly selectedException =
+		signal<ReconciliationExceptionRecord | null>(null);
+	protected readonly lastInspectTrigger = signal<HTMLElement | null>(null);
+	protected readonly copiedTraceId = signal<string | null>(null);
+
 	protected readonly isLoading = signal(false);
 	protected readonly isLoadingExceptions = signal(false);
 	protected readonly isSavingChaos = signal(false);
@@ -289,6 +298,7 @@ export class ChaosReconciliationHubComponent {
 	protected readonly chaosErrorMessage = signal<string | null>(null);
 	protected readonly sweepErrorMessage = signal<string | null>(null);
 	protected readonly exceptionsErrorMessage = signal<string | null>(null);
+	protected readonly drawerErrorMessage = signal<string | null>(null);
 
 	protected readonly chaosActive = computed(() =>
 		isChaosActive(this.activeChaos())
@@ -325,6 +335,31 @@ export class ChaosReconciliationHubComponent {
 			this.typeFilter() !== '' ||
 			this.paymentIdFilter().trim().length > 0
 	);
+
+	protected readonly drawerOpen = computed(
+		() => this.selectedException() !== null
+	);
+
+	protected readonly drawerTitle = computed(() => {
+		const exc = this.selectedException();
+		if (!exc) {
+			return 'Reconciliation Diff';
+		}
+		return `Exception ${exc.id} — ${exc.paymentId}`;
+	});
+
+	protected readonly drawerDescription = computed(() => {
+		const exc = this.selectedException();
+		if (!exc) {
+			return undefined;
+		}
+		return exc.summary;
+	});
+
+	protected readonly isSelectedTerminal = computed(() => {
+		const status = this.selectedException()?.status;
+		return status === 'Resolved' || status === 'Dismissed';
+	});
 
 	constructor() {
 		this.loadHubData();
@@ -524,6 +559,47 @@ export class ChaosReconciliationHubComponent {
 		this.typeFilter.set('');
 		this.paymentIdFilter.set('');
 		this.fetchFilteredExceptions(true);
+	}
+
+	protected handleInspectException(
+		exception: ReconciliationExceptionRecord,
+		event?: Event
+	): void {
+		const trigger =
+			event?.currentTarget instanceof HTMLElement
+				? event.currentTarget
+				: null;
+		this.lastInspectTrigger.set(trigger);
+		this.selectedException.set(exception);
+		this.copiedTraceId.set(null);
+		this.drawerErrorMessage.set(null);
+	}
+
+	protected handleCloseDrawer(): void {
+		this.selectedException.set(null);
+		this.copiedTraceId.set(null);
+		this.drawerErrorMessage.set(null);
+	}
+
+	protected async handleCopyTraceId(traceId: string): Promise<void> {
+		this.drawerErrorMessage.set(null);
+		try {
+			if (
+				typeof navigator !== 'undefined' &&
+				navigator.clipboard?.writeText
+			) {
+				await navigator.clipboard.writeText(traceId);
+			}
+			this.copiedTraceId.set(traceId);
+			this.announcer.announce(
+				`Copied trace ID ${traceId} to clipboard.`,
+				'polite'
+			);
+		} catch {
+			const msg = 'Unable to copy trace ID to clipboard.';
+			this.drawerErrorMessage.set(msg);
+			this.announcer.announce(msg, 'assertive');
+		}
 	}
 
 	private buildCurrentFilters(): ReconciliationExceptionFilters {

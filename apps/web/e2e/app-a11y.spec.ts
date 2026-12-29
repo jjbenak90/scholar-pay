@@ -329,5 +329,25 @@ test.describe('ScholarPay app shell accessibility, navigation, and responsivenes
 			.withTags(WCAG_22_AA_TAGS)
 			.analyze();
 		expect(accessibilityResults.violations).toEqual([]);
+
+		const inspectButton = page.getByRole('button', {
+			name: /inspect diff for exc-e2e-1/i,
+		});
+		await inspectButton.click();
+
+		const diffDrawer = page.getByRole('dialog', {
+			name: /exception exc-e2e-1 — pay-e2e-1/i,
+		});
+		await expect(diffDrawer).toBeVisible();
+		await expect(diffDrawer).toBeFocused();
+
+		const drawerA11y = await new AxeBuilder({ page })
+			.withTags(WCAG_22_AA_TAGS)
+			.analyze();
+		expect(drawerA11y.violations).toEqual([]);
+
+		await page.keyboard.press('Escape');
+		await expect(diffDrawer).toBeHidden();
+		await expect(inspectButton).toBeFocused();
 	});
 });
