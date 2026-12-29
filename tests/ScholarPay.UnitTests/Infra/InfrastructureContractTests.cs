@@ -62,20 +62,17 @@ public sealed partial class InfrastructureContractTests
 	}
 
 	[Theory]
-	[InlineData("MONGO_CONNECTION_STRING", "replicaSet=rs0", true)]
-	[InlineData("MONGO_CONNECTION_STRING", "27017", true)]
-	[InlineData("RABBITMQ_HOST", "localhost", true)]
-	[InlineData("RABBITMQ_USER", "guest", true)]
-	[InlineData("RABBITMQ_PASS", "guest", true)]
-	[InlineData("OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4317", true)]
-	[InlineData("JWT_SIGNING_KEY", "ReplaceInProduction", true)]
-	[InlineData("WEBHOOK_SECRET", "ReplaceInProduction", true)]
-	[InlineData("DD_API_KEY", "", false)]
-	[InlineData("DD_SITE", "datadoghq.com", true)]
+	[InlineData("MONGO_CONNECTION_STRING", "replicaSet=rs0")]
+	[InlineData("MONGO_CONNECTION_STRING", "27017")]
+	[InlineData("RABBITMQ_HOST", "localhost")]
+	[InlineData("RABBITMQ_USER", "guest")]
+	[InlineData("RABBITMQ_PASS", "guest")]
+	[InlineData("OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4317")]
+	[InlineData("JWT_SIGNING_KEY", "ReplaceInProduction")]
+	[InlineData("WEBHOOK_SECRET", "ReplaceInProduction")]
 	public void EnvExample_ConfigurationContract_MatchesComposePortsAndContainsNoLiveKeys(
 		string key,
-		string expectedSubstring,
-		bool mustBeNonEmpty)
+		string expectedSubstring)
 	{
 		var repoRoot = LocateRepoRoot();
 		var envPath = Path.Combine(repoRoot, ".env.example");
@@ -85,15 +82,9 @@ public sealed partial class InfrastructureContractTests
 		entries.Should().ContainKey(key, $".env.example must document '{key}'");
 
 		var value = entries[key];
-		if (mustBeNonEmpty)
-		{
-			value.Should().NotBeNullOrWhiteSpace($"'{key}' must have a local default in .env.example");
-			value.Should().Contain(expectedSubstring);
-		}
-		else
-		{
-			value.Should().BeEmpty($"'{key}' must stay empty in .env.example so live vendor API keys are never committed");
-		}
+		value.Should().NotBeNullOrWhiteSpace($"'{key}' must have a local default in .env.example");
+		value.Should().Contain(expectedSubstring);
+		LiveSecretRegex().IsMatch($"{key}={value}").Should().BeFalse($"'{key}' in .env.example must never contain a live secret");
 
 		if (key is "JWT_SIGNING_KEY" or "WEBHOOK_SECRET")
 		{
@@ -148,6 +139,9 @@ public sealed partial class InfrastructureContractTests
 	[InlineData("AGENTS.md")]
 	[InlineData(".github/copilot-instructions.md")]
 	[InlineData("stryker-config.json")]
+	[InlineData("infra/docker-compose.grafana.yml")]
+	[InlineData("infra/grafana/dashboards/scholarpay-overview.json")]
+	[InlineData("infra/grafana/provisioning/alerts.yaml")]
 	[InlineData("tests/ScholarPay.ArchTests/ArchitectureBoundaryTests.cs")]
 	[InlineData("tests/ScholarPay.IntegrationTests/Golden/openapi-billing.golden.json")]
 	[InlineData("tests/ScholarPay.UnitTests/Contracts/Golden/wire-contracts.golden.json")]
