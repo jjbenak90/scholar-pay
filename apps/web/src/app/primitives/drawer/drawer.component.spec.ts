@@ -226,4 +226,3 @@ describe('DrawerComponent (net-new accessible-ui-primitives candidate)', () => {
 		expect(document.body.style.overflow).toBe('');
 	});
 });
-
