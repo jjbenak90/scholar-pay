@@ -112,6 +112,7 @@ describe('App shell', () => {
 			`${API_BASE_URLS.BILLING}/api/payment-methods`,
 			`${API_BASE_URLS.BILLING}/api/payments`,
 			`${API_BASE_URLS.RECONCILIATION}/api/reconciliation/exceptions`,
+			`${API_BASE_URLS.RECONCILIATION}/api/audit?limit=25`,
 		];
 		for (const url of arrayUrls) {
 			for (const req of httpTesting.match({ method: 'GET', url })) {

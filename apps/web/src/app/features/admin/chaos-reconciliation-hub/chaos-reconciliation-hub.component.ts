@@ -18,6 +18,8 @@ import {
 	getExceptionStatusBadge,
 } from '../../../core/constants/domain.constants';
 import type {
+	AuditAction,
+	AuditEntry,
 	ChaosSettings,
 	ReconciliationExceptionRecord,
 	ReconciliationExceptionSeverity,
@@ -36,6 +38,7 @@ import {
 	StatusBadgeComponent,
 	ToggleSwitchComponent,
 	type SegmentedOption,
+	type StatusBadgeTone,
 } from '../../../primitives';
 import { CentsPipe, formatCents } from '../../../shared/pipes/cents.pipe';
 
@@ -44,8 +47,49 @@ export const LATENCY_STEP_MS = 250 as const;
 export const DRIFT_SLIDER_MAX_ABS_CENTS = 10_000 as const;
 export const DRIFT_SLIDER_STEP_CENTS = 50 as const;
 export const SWEEP_DEFAULT_GRACE_SECONDS = 0 as const;
+export const AUDIT_LOG_DEFAULT_LIMIT = 25 as const;
 
 export type ExceptionStatusFilter = 'ALL' | ReconciliationExceptionStatus;
+
+interface AuditBadgeConfig {
+	readonly label: string;
+	readonly icon: string;
+	readonly tone: StatusBadgeTone;
+}
+
+const AUDIT_ACTION_BADGE_MAP: Readonly<Record<AuditAction, AuditBadgeConfig>> =
+	{
+		EXCEPTION_RAISED: {
+			label: 'Exception Raised',
+			icon: '⚠',
+			tone: 'warning',
+		},
+		EXCEPTION_REPLAYED: {
+			label: 'Replayed',
+			icon: '↻',
+			tone: 'accent',
+		},
+		EXCEPTION_RESOLVED: {
+			label: 'Resolved',
+			icon: '✓',
+			tone: 'success',
+		},
+		EXCEPTION_DISMISSED: {
+			label: 'Dismissed',
+			icon: '−',
+			tone: 'neutral',
+		},
+		RECONCILIATION_SWEEP_RUN: {
+			label: 'Sweep Run',
+			icon: '⇄',
+			tone: 'info',
+		},
+		CHAOS_CONFIG_UPDATED: {
+			label: 'Chaos Updated',
+			icon: '⚡',
+			tone: 'warning',
+		},
+	} as const;
 
 export const EXCEPTION_STATUS_FILTER_OPTIONS: readonly SegmentedOption<ExceptionStatusFilter>[] =
 	[
@@ -227,6 +271,7 @@ export class ChaosReconciliationHubComponent {
 	protected readonly exceptions = signal<
 		readonly ReconciliationExceptionRecord[]
 	>([]);
+	protected readonly auditEntries = signal<readonly AuditEntry[]>([]);
 
 	protected readonly statusFilter = signal<ExceptionStatusFilter>('ALL');
 	protected readonly typeFilter = signal<ReconciliationExceptionType | ''>(
@@ -295,6 +340,10 @@ export class ChaosReconciliationHubComponent {
 
 	protected getStatusBadge(status: ReconciliationExceptionStatus) {
 		return getExceptionStatusBadge(status);
+	}
+
+	protected getAuditActionBadge(action: AuditAction): AuditBadgeConfig {
+		return AUDIT_ACTION_BADGE_MAP[action];
 	}
 
 	protected getOpenCountForType(type: ReconciliationExceptionType): number {
@@ -388,6 +437,7 @@ export class ChaosReconciliationHubComponent {
 						'Chaos simulator reset to healthy baseline.',
 						'polite'
 					);
+					this.refreshAuditLog();
 				},
 				error: (error: unknown) => {
 					const msg = extractApiErrorMessage(
@@ -426,7 +476,7 @@ export class ChaosReconciliationHubComponent {
 						`Reconciliation sweep completed: ${result.newlyRaisedCount} new ${raisedNoun} raised, ${result.autoResolvedCount} auto-resolved.`,
 						'polite'
 					);
-					this.refreshExceptions();
+					this.refreshExceptionsAndAudit();
 				},
 				error: (error: unknown) => {
 					const msg = extractApiErrorMessage(
@@ -440,15 +490,16 @@ export class ChaosReconciliationHubComponent {
 			});
 	}
 
-	protected handleStatusFilterChange(nextStatus: ExceptionStatusFilter): void {
+	protected handleStatusFilterChange(
+		nextStatus: ExceptionStatusFilter
+	): void {
 		this.statusFilter.set(nextStatus);
 		this.fetchFilteredExceptions(true);
 	}
 
 	protected handleTypeFilterChange(event: Event): void {
 		const nextType = (event.target as HTMLSelectElement).value as
-			| ReconciliationExceptionType
-			| '';
+			ReconciliationExceptionType | '';
 		this.typeFilter.set(nextType);
 		this.fetchFilteredExceptions(true);
 	}
@@ -535,6 +586,7 @@ export class ChaosReconciliationHubComponent {
 					this.draftChaos.set({ ...saved });
 					this.isSavingChaos.set(false);
 					this.announcer.announce(successMessage, 'polite');
+					this.refreshAuditLog();
 				},
 				error: (error: unknown) => {
 					const msg = extractApiErrorMessage(
@@ -548,13 +600,35 @@ export class ChaosReconciliationHubComponent {
 			});
 	}
 
-	private refreshExceptions(): void {
+	private refreshAuditLog(): void {
 		this.reconciliationApi
-			.getExceptions(this.buildCurrentFilters())
+			.getAuditEntries(undefined, AUDIT_LOG_DEFAULT_LIMIT)
 			.pipe(takeUntilDestroyed(this.destroyRef))
 			.subscribe({
-				next: (records) => {
-					this.exceptions.set(records);
+				next: (entries) => {
+					this.auditEntries.set(entries);
+				},
+				error: () => {
+					// Background audit refresh stays non-blocking on primary actions.
+				},
+			});
+	}
+
+	private refreshExceptionsAndAudit(): void {
+		forkJoin({
+			exceptions: this.reconciliationApi.getExceptions(
+				this.buildCurrentFilters()
+			),
+			auditEntries: this.reconciliationApi.getAuditEntries(
+				undefined,
+				AUDIT_LOG_DEFAULT_LIMIT
+			),
+		})
+			.pipe(takeUntilDestroyed(this.destroyRef))
+			.subscribe({
+				next: ({ exceptions, auditEntries }) => {
+					this.exceptions.set(exceptions);
+					this.auditEntries.set(auditEntries);
 				},
 				error: () => {
 					// Primary sweep result is already displayed.
@@ -572,14 +646,19 @@ export class ChaosReconciliationHubComponent {
 			exceptions: this.reconciliationApi.getExceptions(
 				this.buildCurrentFilters()
 			),
+			auditEntries: this.reconciliationApi.getAuditEntries(
+				undefined,
+				AUDIT_LOG_DEFAULT_LIMIT
+			),
 		})
 			.pipe(takeUntilDestroyed(this.destroyRef))
 			.subscribe({
-				next: ({ chaos, summary, exceptions }) => {
+				next: ({ chaos, summary, exceptions, auditEntries }) => {
 					this.activeChaos.set(chaos);
 					this.draftChaos.set({ ...chaos });
 					this.summary.set(summary);
 					this.exceptions.set(exceptions);
+					this.auditEntries.set(auditEntries);
 					this.isLoading.set(false);
 					const exceptionNoun = pluralize(
 						summary.openExceptionCount,

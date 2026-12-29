@@ -10,12 +10,14 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { API_BASE_URLS } from '../../../core/constants/domain.constants';
 import type {
+	AuditEntry,
 	ChaosSettings,
 	ReconciliationExceptionRecord,
 	ReconciliationSummary,
 } from '../../../core/models/domain.models';
 import { LiveAnnouncerService } from '../../../core/services/live-announcer.service';
 import {
+	AUDIT_LOG_DEFAULT_LIMIT,
 	ChaosReconciliationHubComponent,
 	formatDriftValueText,
 	formatFailureRateValueText,
@@ -91,6 +93,21 @@ function makeException(
 	};
 }
 
+function makeAuditEntry(overrides: Partial<AuditEntry> = {}): AuditEntry {
+	return {
+		id: 'AUD-1001',
+		actor: 'admin-demo-01',
+		action: 'EXCEPTION_RAISED',
+		targetId: 'EXC-1001',
+		paymentId: 'PAY-1001',
+		reasonCode: 'RECONCILIATION_SWEEP',
+		notes: 'Detected +$5.00 drift on settlement webhook.',
+		traceId: 'trace-aud-1001',
+		occurredAtUtc: '2026-12-28T16:00:01Z',
+		...overrides,
+	};
+}
+
 describe('Chaos simulator formatting helpers', () => {
 	it.each([
 		[0, '0 percent failure rate, healthy'],
@@ -149,7 +166,10 @@ describe('ChaosReconciliationHubComponent', () => {
 	function flushInitialLoads(
 		chaos: ChaosSettings = makeChaosSettings(),
 		summary: ReconciliationSummary = makeSummary(),
-		exceptions: readonly ReconciliationExceptionRecord[] = [makeException()]
+		exceptions: readonly ReconciliationExceptionRecord[] = [
+			makeException(),
+		],
+		auditEntries: readonly AuditEntry[] = [makeAuditEntry()]
 	): void {
 		httpTesting
 			.expectOne({
@@ -169,6 +189,25 @@ describe('ChaosReconciliationHubComponent', () => {
 				url: `${API_BASE_URLS.RECONCILIATION}/api/reconciliation/exceptions`,
 			})
 			.flush(exceptions);
+		httpTesting
+			.expectOne({
+				method: 'GET',
+				url: `${API_BASE_URLS.RECONCILIATION}/api/audit?limit=${AUDIT_LOG_DEFAULT_LIMIT}`,
+			})
+			.flush(auditEntries);
+	}
+
+	function flushAuditRefresh(
+		entries: readonly AuditEntry[] = [makeAuditEntry()]
+	): void {
+		for (const req of httpTesting.match({
+			method: 'GET',
+			url: `${API_BASE_URLS.RECONCILIATION}/api/audit?limit=${AUDIT_LOG_DEFAULT_LIMIT}`,
+		})) {
+			if (!req.cancelled) {
+				req.flush(entries);
+			}
+		}
 	}
 
 	it('loads telemetry, renders static-label sliders with aria-valuetext, and links Aspire Dashboard', async () => {
@@ -215,8 +254,10 @@ describe('ChaosReconciliationHubComponent', () => {
 			'No amount drift'
 		);
 
-		expect(screen.getByText('EXC-1001')).toBeInTheDocument();
-		expect(screen.getByText('PAY-1001')).toBeInTheDocument();
+		expect(screen.getAllByText('EXC-1001')).toHaveLength(2);
+		expect(screen.getAllByText('PAY-1001')).toHaveLength(2);
+		expect(screen.getByText('RECONCILIATION_SWEEP')).toBeInTheDocument();
+		expect(screen.getByText('trace-aud-1001')).toBeInTheDocument();
 		expect(screen.getByText('$844.50')).toBeInTheDocument();
 		expect(screen.getByText('$849.50')).toBeInTheDocument();
 
@@ -285,9 +326,20 @@ describe('ChaosReconciliationHubComponent', () => {
 			amountDriftCents: 500,
 		});
 		putReq.flush(putReq.request.body as ChaosSettings);
+		flushAuditRefresh([
+			makeAuditEntry({
+				id: 'AUD-1002',
+				action: 'CHAOS_CONFIG_UPDATED',
+				targetId: 'CHAOS_CONFIG',
+				paymentId: null,
+				reasonCode: 'CHAOS_UPDATED',
+			}),
+			makeAuditEntry(),
+		]);
 		fixture.detectChanges();
 
 		expect(screen.getByText('Chaos Active')).toBeInTheDocument();
+		expect(screen.getByText('CHAOS_UPDATED')).toBeInTheDocument();
 		expect(announcer.politeMessage()).toBe(
 			'Chaos fault injection updated.'
 		);
@@ -300,6 +352,7 @@ describe('ChaosReconciliationHubComponent', () => {
 			url: `${API_BASE_URLS.RECONCILIATION}/api/admin/chaos/reset`,
 		});
 		resetReq.flush(makeChaosSettings());
+		flushAuditRefresh();
 		fixture.detectChanges();
 
 		expect(screen.getByText('Healthy Baseline')).toBeInTheDocument();
@@ -325,6 +378,7 @@ describe('ChaosReconciliationHubComponent', () => {
 			dropSettlementWebhook: true,
 		});
 		presetPut.flush(presetPut.request.body as ChaosSettings);
+		flushAuditRefresh();
 		fixture.detectChanges();
 
 		expect(announcer.politeMessage()).toBe(
@@ -356,12 +410,23 @@ describe('ChaosReconciliationHubComponent', () => {
 					exceptionType: 'MISSING_SETTLEMENT',
 				}),
 			]);
+		flushAuditRefresh([
+			makeAuditEntry({
+				id: 'AUD-1003',
+				action: 'RECONCILIATION_SWEEP_RUN',
+				targetId: 'SWEEP',
+				paymentId: null,
+				reasonCode: 'MANUAL_SWEEP',
+			}),
+			makeAuditEntry(),
+		]);
 		fixture.detectChanges();
 
 		expect(
 			await screen.findByTestId('sweep-result-banner')
 		).toHaveTextContent(/1 new exception raised/i);
 		expect(screen.getByText('EXC-1002')).toBeInTheDocument();
+		expect(screen.getByText('MANUAL_SWEEP')).toBeInTheDocument();
 		expect(announcer.politeMessage()).toBe(
 			'Reconciliation sweep completed: 1 new exception raised, 0 auto-resolved.'
 		);
@@ -443,6 +508,7 @@ describe('ChaosReconciliationHubComponent', () => {
 				req.flush([]);
 			}
 		}
+		flushAuditRefresh([]);
 		fixture.detectChanges();
 
 		const loadErr = await screen.findByTestId('hub-load-error');
@@ -455,12 +521,16 @@ describe('ChaosReconciliationHubComponent', () => {
 		flushInitialLoads(
 			makeChaosSettings(),
 			makeSummary({ openExceptionCount: 1, netDriftCents: 0 }),
+			[],
 			[]
 		);
 		fixture.detectChanges();
 
 		expect(
 			screen.getByText(/no reconciliation exceptions recorded yet/i)
+		).toBeInTheDocument();
+		expect(
+			screen.getByText(/no audit entries recorded yet/i)
 		).toBeInTheDocument();
 
 		expect(screen.queryByTestId('hub-load-error')).not.toBeInTheDocument();
@@ -549,9 +619,7 @@ describe('ChaosReconciliationHubComponent', () => {
 		const filterErr = await screen.findByTestId('exceptions-error-banner');
 		expect(filterErr).not.toHaveAttribute('role');
 		expect(filterErr).toHaveTextContent(/filter query timed out/i);
-		expect(announcer.assertiveMessage()).toMatch(
-			/filter query timed out/i
-		);
+		expect(announcer.assertiveMessage()).toMatch(/filter query timed out/i);
 
 		await user.click(
 			screen.getByRole('button', { name: /clear filters/i })
@@ -567,6 +635,6 @@ describe('ChaosReconciliationHubComponent', () => {
 		expect(
 			screen.queryByTestId('exceptions-error-banner')
 		).not.toBeInTheDocument();
-		expect(screen.getByText('EXC-1001')).toBeInTheDocument();
+		expect(screen.getAllByText('EXC-1001')).toHaveLength(2);
 	});
 });

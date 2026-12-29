@@ -282,6 +282,26 @@ test.describe('ScholarPay app shell accessibility, navigation, and responsivenes
 			}
 		);
 
+		await page.route('**/api/audit**', async (route) => {
+			await route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify([
+					{
+						id: 'AUD-E2E-1',
+						actor: 'admin-demo-01',
+						action: 'EXCEPTION_RAISED',
+						targetId: 'EXC-E2E-1',
+						paymentId: 'PAY-E2E-1',
+						reasonCode: 'RECONCILIATION_SWEEP',
+						notes: 'Detected +$5.00 drift.',
+						traceId: 'trace-e2e-1001',
+						occurredAtUtc: '2026-12-28T16:00:01Z',
+					},
+				]),
+			});
+		});
+
 		await page.goto('/');
 		await expect(
 			page.getByRole('heading', {
