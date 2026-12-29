@@ -480,4 +480,125 @@
 			</div>
 		</div>
 	</section>
+
+	<section
+		aria-labelledby="exceptions-heading"
+		class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs"
+	>
+		<div>
+			<h2
+				id="exceptions-heading"
+				class="text-lg font-semibold text-slate-900"
+			>
+				Reconciliation Exception Queue
+			</h2>
+			<p class="mt-1 text-sm text-slate-600">
+				Persisted ledger-versus-gateway anomalies raised by
+				reconciliation sweeps or dead-letter queue consumers.
+			</p>
+		</div>
+
+		@if (exceptions().length === 0) {
+			<p
+				class="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700"
+			>
+				No reconciliation exceptions recorded yet.
+			</p>
+		} @else {
+			<div
+				tabindex="0"
+				class="mt-4 overflow-x-auto rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+			>
+				<table
+					aria-labelledby="exceptions-heading"
+					class="min-w-full divide-y divide-slate-200 text-left text-sm"
+				>
+					<thead class="bg-slate-50 text-slate-700">
+						<tr>
+							<th scope="col" class="px-3 py-2 font-semibold">
+								Exception
+							</th>
+							<th scope="col" class="px-3 py-2 font-semibold">
+								Type
+							</th>
+							<th scope="col" class="px-3 py-2 font-semibold">
+								Severity
+							</th>
+							<th scope="col" class="px-3 py-2 font-semibold">
+								Status
+							</th>
+							<th scope="col" class="px-3 py-2 font-semibold">
+								Payment ID
+							</th>
+							<th scope="col" class="px-3 py-2 font-semibold">
+								Expected / Settled / Drift
+							</th>
+							<th scope="col" class="px-3 py-2 font-semibold">
+								Summary
+							</th>
+						</tr>
+					</thead>
+					<tbody class="divide-y divide-slate-200 bg-white">
+						@for (exc of exceptions(); track exc.id) {
+							@let typeBadge =
+								getExceptionTypeBadge(exc.exceptionType);
+							@let severityBadge = getSeverityBadge(exc.severity);
+							@let statusBadge = getStatusBadge(exc.status);
+							<tr>
+								<td
+									class="px-3 py-2.5 font-mono text-xs font-semibold whitespace-nowrap text-slate-900"
+								>
+									{{ exc.id }}
+								</td>
+								<td class="px-3 py-2.5 whitespace-nowrap">
+									<ui-status-badge
+										[label]="typeBadge.label"
+										[icon]="typeBadge.icon"
+										[tone]="typeBadge.tone"
+									/>
+								</td>
+								<td class="px-3 py-2.5 whitespace-nowrap">
+									<ui-status-badge
+										[label]="severityBadge.label"
+										[icon]="severityBadge.icon"
+										[tone]="severityBadge.tone"
+									/>
+								</td>
+								<td class="px-3 py-2.5 whitespace-nowrap">
+									<ui-status-badge
+										[label]="statusBadge.label"
+										[icon]="statusBadge.icon"
+										[tone]="statusBadge.tone"
+									/>
+								</td>
+								<td
+									class="px-3 py-2.5 font-mono text-xs font-medium whitespace-nowrap text-slate-800"
+								>
+									{{ exc.paymentId }}
+								</td>
+								<td
+									class="px-3 py-2.5 text-xs whitespace-nowrap text-slate-800"
+								>
+									<span class="font-semibold text-slate-900">
+										{{ exc.expectedAmountCents | cents }}
+									</span>
+									/
+									<span>
+										{{ exc.settledAmountCents | cents }}
+									</span>
+									<span class="block text-slate-600">
+										Drift:
+										{{ exc.driftAmountCents | cents }}
+									</span>
+								</td>
+								<td class="px-3 py-2.5 text-xs text-slate-700">
+									{{ exc.summary }}
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+		}
+	</section>
 </div>

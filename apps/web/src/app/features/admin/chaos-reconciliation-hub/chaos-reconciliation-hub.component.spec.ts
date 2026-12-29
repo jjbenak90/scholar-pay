@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { API_BASE_URLS } from '../../../core/constants/domain.constants';
 import type {
 	ChaosSettings,
+	ReconciliationExceptionRecord,
 	ReconciliationSummary,
 } from '../../../core/models/domain.models';
 import { LiveAnnouncerService } from '../../../core/services/live-announcer.service';
@@ -54,6 +55,38 @@ function makeSummary(
 			ORPHAN_SETTLEMENT: 0,
 			DLQ_FAILURE: 0,
 		},
+		...overrides,
+	};
+}
+
+function makeException(
+	overrides: Partial<ReconciliationExceptionRecord> = {}
+): ReconciliationExceptionRecord {
+	return {
+		id: 'EXC-1001',
+		deduplicationKey: 'AMOUNT_MISMATCH:PAY-1001',
+		exceptionType: 'AMOUNT_MISMATCH',
+		severity: 'High',
+		status: 'Open',
+		paymentId: 'PAY-1001',
+		institutionId: 'INST-K12-LINCOLN',
+		expectedAmountCents: 84_450,
+		settledAmountCents: 84_950,
+		driftAmountCents: 500,
+		currency: 'USD',
+		gatewayTransactionId: 'GW-TX-1001',
+		webhookIds: ['WH-1001'],
+		summary:
+			'Gateway settled $849.50 against expected $844.50 (+$5.00 drift).',
+		internalSnapshotJson: '{"paymentId":"PAY-1001","amountCents":84450}',
+		gatewaySnapshotJson:
+			'{"gatewayTransactionId":"GW-TX-1001","settledAmountCents":84950}',
+		traceId: 'trace-exc-1001',
+		raisedAtUtc: '2026-12-28T16:00:00Z',
+		resolvedAtUtc: null,
+		resolvedBy: null,
+		resolutionReasonCode: null,
+		resolutionNotes: null,
 		...overrides,
 	};
 }
@@ -115,7 +148,8 @@ describe('ChaosReconciliationHubComponent', () => {
 
 	function flushInitialLoads(
 		chaos: ChaosSettings = makeChaosSettings(),
-		summary: ReconciliationSummary = makeSummary()
+		summary: ReconciliationSummary = makeSummary(),
+		exceptions: readonly ReconciliationExceptionRecord[] = [makeException()]
 	): void {
 		httpTesting
 			.expectOne({
@@ -129,6 +163,12 @@ describe('ChaosReconciliationHubComponent', () => {
 				url: `${API_BASE_URLS.RECONCILIATION}/api/reconciliation/summary`,
 			})
 			.flush(summary);
+		httpTesting
+			.expectOne({
+				method: 'GET',
+				url: `${API_BASE_URLS.RECONCILIATION}/api/reconciliation/exceptions`,
+			})
+			.flush(exceptions);
 	}
 
 	it('loads telemetry, renders static-label sliders with aria-valuetext, and links Aspire Dashboard', async () => {
@@ -174,6 +214,11 @@ describe('ChaosReconciliationHubComponent', () => {
 			'aria-valuetext',
 			'No amount drift'
 		);
+
+		expect(screen.getByText('EXC-1001')).toBeInTheDocument();
+		expect(screen.getByText('PAY-1001')).toBeInTheDocument();
+		expect(screen.getByText('$844.50')).toBeInTheDocument();
+		expect(screen.getByText('$849.50')).toBeInTheDocument();
 
 		expect(announcer.politeMessage()).toBe(
 			'Loaded reconciliation telemetry: 2 open exceptions.'
@@ -298,11 +343,25 @@ describe('ChaosReconciliationHubComponent', () => {
 			autoResolvedCount: 0,
 			summary: makeSummary({ openExceptionCount: 3 }),
 		});
+		httpTesting
+			.expectOne({
+				method: 'GET',
+				url: `${API_BASE_URLS.RECONCILIATION}/api/reconciliation/exceptions`,
+			})
+			.flush([
+				makeException(),
+				makeException({
+					id: 'EXC-1002',
+					paymentId: 'PAY-1002',
+					exceptionType: 'MISSING_SETTLEMENT',
+				}),
+			]);
 		fixture.detectChanges();
 
 		expect(
 			await screen.findByTestId('sweep-result-banner')
 		).toHaveTextContent(/1 new exception raised/i);
+		expect(screen.getByText('EXC-1002')).toBeInTheDocument();
 		expect(announcer.politeMessage()).toBe(
 			'Reconciliation sweep completed: 1 new exception raised, 0 auto-resolved.'
 		);
@@ -376,6 +435,14 @@ describe('ChaosReconciliationHubComponent', () => {
 				req.flush(makeSummary());
 			}
 		}
+		for (const req of httpTesting.match({
+			method: 'GET',
+			url: `${API_BASE_URLS.RECONCILIATION}/api/reconciliation/exceptions`,
+		})) {
+			if (!req.cancelled) {
+				req.flush([]);
+			}
+		}
 		fixture.detectChanges();
 
 		const loadErr = await screen.findByTestId('hub-load-error');
@@ -387,9 +454,14 @@ describe('ChaosReconciliationHubComponent', () => {
 		);
 		flushInitialLoads(
 			makeChaosSettings(),
-			makeSummary({ openExceptionCount: 1, netDriftCents: 0 })
+			makeSummary({ openExceptionCount: 1, netDriftCents: 0 }),
+			[]
 		);
 		fixture.detectChanges();
+
+		expect(
+			screen.getByText(/no reconciliation exceptions recorded yet/i)
+		).toBeInTheDocument();
 
 		expect(screen.queryByTestId('hub-load-error')).not.toBeInTheDocument();
 		expect(announcer.politeMessage()).toBe(

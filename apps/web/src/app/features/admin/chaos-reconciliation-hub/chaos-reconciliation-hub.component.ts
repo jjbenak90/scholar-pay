@@ -14,9 +14,14 @@ import {
 	CHAOS_BOUNDS,
 	DEFAULT_CHAOS_CONFIG,
 	getExceptionBadge,
+	getExceptionSeverityBadge,
+	getExceptionStatusBadge,
 } from '../../../core/constants/domain.constants';
 import type {
 	ChaosSettings,
+	ReconciliationExceptionRecord,
+	ReconciliationExceptionSeverity,
+	ReconciliationExceptionStatus,
 	ReconciliationExceptionType,
 	ReconciliationSummary,
 	ReconciliationSweepResponse,
@@ -197,6 +202,9 @@ export class ChaosReconciliationHubComponent {
 	protected readonly lastSweep = signal<ReconciliationSweepResponse | null>(
 		null
 	);
+	protected readonly exceptions = signal<
+		readonly ReconciliationExceptionRecord[]
+	>([]);
 
 	protected readonly isLoading = signal(false);
 	protected readonly isSavingChaos = signal(false);
@@ -242,6 +250,14 @@ export class ChaosReconciliationHubComponent {
 
 	protected getExceptionTypeBadge(type: ReconciliationExceptionType) {
 		return getExceptionBadge(type);
+	}
+
+	protected getSeverityBadge(severity: ReconciliationExceptionSeverity) {
+		return getExceptionSeverityBadge(severity);
+	}
+
+	protected getStatusBadge(status: ReconciliationExceptionStatus) {
+		return getExceptionStatusBadge(status);
 	}
 
 	protected getOpenCountForType(type: ReconciliationExceptionType): number {
@@ -373,6 +389,7 @@ export class ChaosReconciliationHubComponent {
 						`Reconciliation sweep completed: ${result.newlyRaisedCount} new ${raisedNoun} raised, ${result.autoResolvedCount} auto-resolved.`,
 						'polite'
 					);
+					this.refreshExceptions();
 				},
 				error: (error: unknown) => {
 					const msg = extractApiErrorMessage(
@@ -415,6 +432,20 @@ export class ChaosReconciliationHubComponent {
 			});
 	}
 
+	private refreshExceptions(): void {
+		this.reconciliationApi
+			.getExceptions()
+			.pipe(takeUntilDestroyed(this.destroyRef))
+			.subscribe({
+				next: (records) => {
+					this.exceptions.set(records);
+				},
+				error: () => {
+					// Primary sweep result is already displayed.
+				},
+			});
+	}
+
 	private loadHubData(): void {
 		this.isLoading.set(true);
 		this.loadErrorMessage.set(null);
@@ -422,13 +453,15 @@ export class ChaosReconciliationHubComponent {
 		forkJoin({
 			chaos: this.reconciliationApi.getChaosSettings(),
 			summary: this.reconciliationApi.getSummary(),
+			exceptions: this.reconciliationApi.getExceptions(),
 		})
 			.pipe(takeUntilDestroyed(this.destroyRef))
 			.subscribe({
-				next: ({ chaos, summary }) => {
+				next: ({ chaos, summary, exceptions }) => {
 					this.activeChaos.set(chaos);
 					this.draftChaos.set({ ...chaos });
 					this.summary.set(summary);
+					this.exceptions.set(exceptions);
 					this.isLoading.set(false);
 					const exceptionNoun = pluralize(
 						summary.openExceptionCount,

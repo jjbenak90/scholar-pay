@@ -226,22 +226,61 @@ test.describe('ScholarPay app shell accessibility, navigation, and responsivenes
 				body: JSON.stringify({
 					totalLedgerEntries: 4,
 					totalGatewaySettlements: 4,
-					matchedCount: 4,
-					openExceptionCount: 0,
+					matchedCount: 3,
+					openExceptionCount: 1,
 					resolvedExceptionCount: 1,
 					totalExpectedCents: 337_800,
-					totalSettledCents: 337_800,
-					netDriftCents: 0,
+					totalSettledCents: 338_300,
+					netDriftCents: 500,
 					openByType: {
 						MISSING_SETTLEMENT: 0,
 						DUPLICATE_CHARGE: 0,
-						AMOUNT_MISMATCH: 0,
+						AMOUNT_MISMATCH: 1,
 						ORPHAN_SETTLEMENT: 0,
 						DLQ_FAILURE: 0,
 					},
 				}),
 			});
 		});
+
+		await page.route(
+			'**/api/reconciliation/exceptions**',
+			async (route) => {
+				await route.fulfill({
+					status: 200,
+					contentType: 'application/json',
+					body: JSON.stringify([
+						{
+							id: 'EXC-E2E-1',
+							deduplicationKey: 'AMOUNT_MISMATCH:PAY-E2E-1',
+							exceptionType: 'AMOUNT_MISMATCH',
+							severity: 'High',
+							status: 'Open',
+							paymentId: 'PAY-E2E-1',
+							institutionId: 'INST-K12-LINCOLN',
+							expectedAmountCents: 84_450,
+							settledAmountCents: 84_950,
+							driftAmountCents: 500,
+							currency: 'USD',
+							gatewayTransactionId: 'GW-E2E-1',
+							webhookIds: ['WH-E2E-1'],
+							summary:
+								'Gateway settled $849.50 against expected $844.50 (+$5.00 drift).',
+							internalSnapshotJson:
+								'{"paymentId":"PAY-E2E-1","amountCents":84450}',
+							gatewaySnapshotJson:
+								'{"gatewayTransactionId":"GW-E2E-1","settledAmountCents":84950}',
+							traceId: 'trace-e2e-1001',
+							raisedAtUtc: '2026-12-28T16:00:00Z',
+							resolvedAtUtc: null,
+							resolvedBy: null,
+							resolutionReasonCode: null,
+							resolutionNotes: null,
+						},
+					]),
+				});
+			}
+		);
 
 		await page.goto('/');
 		await expect(
