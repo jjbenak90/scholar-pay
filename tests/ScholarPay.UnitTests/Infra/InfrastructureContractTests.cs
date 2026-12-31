@@ -147,6 +147,7 @@ public sealed partial class InfrastructureContractTests
 	[InlineData(".github/copilot-instructions.md")]
 	[InlineData(".github/dependabot.yml")]
 	[InlineData(".github/workflows/cd-containers.yml")]
+	[InlineData(".github/workflows/codeql.yml")]
 	[InlineData("stryker-config.json")]
 	[InlineData("infra/docker-compose.grafana.yml")]
 	[InlineData("infra/grafana/dashboards/scholarpay-overview.json")]
@@ -229,6 +230,49 @@ public sealed partial class InfrastructureContractTests
 			$".github/dependabot.yml must configure '{expectedToken}'");
 	}
 
+	[Theory]
+	[InlineData("language: csharp")]
+	[InlineData("build-mode: manual")]
+	[InlineData("language: javascript-typescript")]
+	[InlineData("build-mode: none")]
+	[InlineData("queries: security-extended")]
+	public void CodeQlWorkflow_LanguagesAndQueries_CoversCSharpAndTypeScript(string expectedToken)
+	{
+		var repoRoot = LocateRepoRoot();
+		var codeqlPath = Path.Combine(repoRoot, ".github", "workflows", "codeql.yml");
+		File.Exists(codeqlPath).Should().BeTrue();
+
+		var content = File.ReadAllText(codeqlPath);
+		content.Should().Contain(
+			expectedToken,
+			$".github/workflows/codeql.yml must configure '{expectedToken}'");
+	}
+
+	[Theory]
+	[InlineData("ci.yml")]
+	[InlineData("pr-guardrails.yml")]
+	[InlineData("cd-containers.yml")]
+	[InlineData("codeql.yml")]
+	public void GitHubWorkflows_ActionReferences_MustBePinnedTo40CharCommitShas(string workflowFileName)
+	{
+		var repoRoot = LocateRepoRoot();
+		var workflowPath = Path.Combine(repoRoot, ".github", "workflows", workflowFileName);
+		File.Exists(workflowPath).Should().BeTrue();
+
+		var usesLines = File.ReadAllLines(workflowPath)
+			.Select(line => line.Trim())
+			.Where(line => line.StartsWith("uses:", StringComparison.Ordinal) || line.StartsWith("- uses:", StringComparison.Ordinal))
+			.ToArray();
+
+		usesLines.Should().NotBeEmpty($"workflow '{workflowFileName}' must reference at least one GitHub Action");
+
+		foreach (var usesLine in usesLines)
+		{
+			PinnedActionShaRegex().IsMatch(usesLine).Should().BeTrue(
+				$"workflow '{workflowFileName}' action reference '{usesLine}' must be pinned to an immutable 40-char commit SHA");
+		}
+	}
+
 	private static string LocateRepoRoot()
 	{
 		var current = new DirectoryInfo(AppContext.BaseDirectory);
@@ -301,4 +345,7 @@ public sealed partial class InfrastructureContractTests
 
 	[GeneratedRegex(@"(?<!\d)(?:4\d{3}|5[1-5]\d{2}|6011)[ -]?\d{4}[ -]?\d{4}[ -]?\d{4}(?!\d)", RegexOptions.CultureInvariant)]
 	private static partial Regex RawPanLiteralRegex();
+
+	[GeneratedRegex(@"^(?:-\s+)?uses:\s+[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}(?:\s+#.*)?$", RegexOptions.CultureInvariant)]
+	private static partial Regex PinnedActionShaRegex();
 }
