@@ -15,6 +15,7 @@ export default defineConfig({
 	reporter: isCi ? [['list'], ['html', { open: 'never' }]] : 'list',
 	use: {
 		baseURL: DEV_SERVER_URL,
+		reducedMotion: 'reduce',
 		screenshot: 'only-on-failure',
 		trace: 'on-first-retry',
 	},
