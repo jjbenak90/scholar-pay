@@ -137,10 +137,9 @@ jobs:
           provenance: false
           cache-from: type=gha,scope=${{ matrix.service }}
 
-      - name: Generate and push SLSA build provenance attestation
+      - name: Generate SLSA build provenance attestation
         if: github.event_name != 'pull_request'
         uses: actions/attest-build-provenance@v4
         with:
           subject-name: ${{ steps.image.outputs.name }}
           subject-digest: ${{ steps.push.outputs.digest }}
-          push-to-registry: true

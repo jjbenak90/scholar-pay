@@ -59,6 +59,13 @@ public sealed partial class InfrastructureContractTests
 		{
 			serviceBlock.Should().Contain("rs0", "MongoDB must run as replica set rs0 for multi-document ACID transactions");
 		}
+
+		if (string.Equals(serviceName, "rabbitmq", StringComparison.Ordinal))
+		{
+			serviceBlock.Should().Contain(
+				"gosu",
+				"RabbitMQ healthcheck must drop root via gosu so early probes cannot create a root-owned .erlang.cookie");
+		}
 	}
 
 	[Theory]
