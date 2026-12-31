@@ -137,14 +137,21 @@ jobs:
           if-no-files-found: ignore
 
   infra:
-    name: Infrastructure (Docker Compose Validation)
+    name: Infrastructure (Docker Compose Validation & Smoke Test)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Validate Docker Compose schema
+      - name: Validate base Docker Compose schema
         run: docker compose -f infra/docker-compose.yml config --quiet
+
+      - name: Validate Grafana LGTM Docker Compose override schema
+        run: docker compose -f infra/docker-compose.yml -f infra/docker-compose.grafana.yml config --quiet
+
+      - name: Run full-stack 8-container Docker Compose smoke test
+        run: python3 scripts/compose-smoke-test.py --wait-timeout 180 --settlement-timeout 45
 
   mutation-testing:
     name: Mutation Testing (Stryker.NET Security & Contracts)

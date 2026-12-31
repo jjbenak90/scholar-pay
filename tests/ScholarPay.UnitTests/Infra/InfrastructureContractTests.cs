@@ -142,6 +142,7 @@ public sealed partial class InfrastructureContractTests
 	[InlineData("infra/docker-compose.grafana.yml")]
 	[InlineData("infra/grafana/dashboards/scholarpay-overview.json")]
 	[InlineData("infra/grafana/provisioning/alerts.yaml")]
+	[InlineData("scripts/compose-smoke-test.py")]
 	[InlineData("tests/ScholarPay.ArchTests/ArchitectureBoundaryTests.cs")]
 	[InlineData("tests/ScholarPay.IntegrationTests/Golden/openapi-billing.golden.json")]
 	[InlineData("tests/ScholarPay.UnitTests/Contracts/Golden/wire-contracts.golden.json")]
@@ -152,6 +153,22 @@ public sealed partial class InfrastructureContractTests
 
 		File.Exists(fullPath).Should().BeTrue($"required guardrail/contract artifact '{relativePath}' must exist");
 		new FileInfo(fullPath).Length.Should().BeGreaterThan(0, $"'{relativePath}' must not be empty");
+	}
+
+	[Theory]
+	[InlineData("docker compose -f infra/docker-compose.yml config --quiet")]
+	[InlineData("docker compose -f infra/docker-compose.yml -f infra/docker-compose.grafana.yml config --quiet")]
+	[InlineData("scripts/compose-smoke-test.py")]
+	public void CiWorkflow_InfraJob_ValidatesBothComposeFilesAndRunsSmokeTest(string expectedCommandFragment)
+	{
+		var repoRoot = LocateRepoRoot();
+		var ciPath = Path.Combine(repoRoot, ".github", "workflows", "ci.yml");
+		File.Exists(ciPath).Should().BeTrue();
+
+		var ciContent = File.ReadAllText(ciPath);
+		ciContent.Should().Contain(
+			expectedCommandFragment,
+			$"CI infra job must execute '{expectedCommandFragment}'");
 	}
 
 	private static string LocateRepoRoot()
