@@ -145,9 +145,14 @@ public sealed partial class InfrastructureContractTests
 	[Theory]
 	[InlineData("AGENTS.md")]
 	[InlineData(".github/copilot-instructions.md")]
+	[InlineData(".github/CODEOWNERS")]
+	[InlineData(".github/PULL_REQUEST_TEMPLATE.md")]
 	[InlineData(".github/dependabot.yml")]
 	[InlineData(".github/workflows/cd-containers.yml")]
 	[InlineData(".github/workflows/codeql.yml")]
+	[InlineData(".github/workflows/release-please.yml")]
+	[InlineData("release-please-config.json")]
+	[InlineData(".release-please-manifest.json")]
 	[InlineData("stryker-config.json")]
 	[InlineData("infra/docker-compose.grafana.yml")]
 	[InlineData("infra/grafana/dashboards/scholarpay-overview.json")]
@@ -256,6 +261,7 @@ public sealed partial class InfrastructureContractTests
 	[InlineData("pr-guardrails.yml")]
 	[InlineData("cd-containers.yml")]
 	[InlineData("codeql.yml")]
+	[InlineData("release-please.yml")]
 	public void GitHubWorkflows_ActionReferences_MustBePinnedTo40CharCommitShas(string workflowFileName)
 	{
 		var repoRoot = LocateRepoRoot();
@@ -274,6 +280,23 @@ public sealed partial class InfrastructureContractTests
 			PinnedActionShaRegex().IsMatch(usesLine).Should().BeTrue(
 				$"workflow '{workflowFileName}' action reference '{usesLine}' must be pinned to an immutable 40-char commit SHA");
 		}
+	}
+
+	[Theory]
+	[InlineData("googleapis/release-please-action@")]
+	[InlineData("./.github/workflows/cd-containers.yml")]
+	[InlineData("release-please-config.json")]
+	[InlineData(".release-please-manifest.json")]
+	public void ReleasePleaseWorkflow_Configuration_TriggersReleaseAndPublishesSemVerContainers(string expectedToken)
+	{
+		var repoRoot = LocateRepoRoot();
+		var workflowPath = Path.Combine(repoRoot, ".github", "workflows", "release-please.yml");
+		File.Exists(workflowPath).Should().BeTrue();
+
+		var content = File.ReadAllText(workflowPath);
+		content.Should().Contain(
+			expectedToken,
+			$".github/workflows/release-please.yml must configure '{expectedToken}'");
 	}
 
 	private static string LocateRepoRoot()
@@ -349,6 +372,6 @@ public sealed partial class InfrastructureContractTests
 	[GeneratedRegex(@"(?<!\d)(?:4\d{3}|5[1-5]\d{2}|6011)[ -]?\d{4}[ -]?\d{4}[ -]?\d{4}(?!\d)", RegexOptions.CultureInvariant)]
 	private static partial Regex RawPanLiteralRegex();
 
-	[GeneratedRegex(@"^(?:-\s+)?uses:\s+[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}(?:\s+#.*)?$", RegexOptions.CultureInvariant)]
+	[GeneratedRegex(@"^(?:-\s+)?uses:\s+(?:\./\.github/workflows/[A-Za-z0-9_.-]+\.yml|[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40})(?:\s+#.*)?$", RegexOptions.CultureInvariant)]
 	private static partial Regex PinnedActionShaRegex();
 }
