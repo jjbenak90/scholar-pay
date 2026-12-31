@@ -145,6 +145,7 @@ public sealed partial class InfrastructureContractTests
 	[Theory]
 	[InlineData("AGENTS.md")]
 	[InlineData(".github/copilot-instructions.md")]
+	[InlineData(".github/dependabot.yml")]
 	[InlineData(".github/workflows/cd-containers.yml")]
 	[InlineData("stryker-config.json")]
 	[InlineData("infra/docker-compose.grafana.yml")]
@@ -205,6 +206,27 @@ public sealed partial class InfrastructureContractTests
 			var dockerfilePath = Path.Combine(repoRoot, expectedToken.Replace('/', Path.DirectorySeparatorChar));
 			File.Exists(dockerfilePath).Should().BeTrue($"referenced Dockerfile '{expectedToken}' must exist");
 		}
+	}
+
+	[Theory]
+	[InlineData("package-ecosystem: \"nuget\"")]
+	[InlineData("package-ecosystem: \"npm\"")]
+	[InlineData("package-ecosystem: \"docker\"")]
+	[InlineData("package-ecosystem: \"docker-compose\"")]
+	[InlineData("package-ecosystem: \"github-actions\"")]
+	[InlineData("prefix: \"chore(deps)\"")]
+	[InlineData("prefix: \"chore(docker)\"")]
+	[InlineData("prefix: \"ci(deps)\"")]
+	public void DependabotConfig_AllEcosystems_UseGroupedUpdatesAndConventionalPrefixes(string expectedToken)
+	{
+		var repoRoot = LocateRepoRoot();
+		var dependabotPath = Path.Combine(repoRoot, ".github", "dependabot.yml");
+		File.Exists(dependabotPath).Should().BeTrue();
+
+		var content = File.ReadAllText(dependabotPath);
+		content.Should().Contain(
+			expectedToken,
+			$".github/dependabot.yml must configure '{expectedToken}'");
 	}
 
 	private static string LocateRepoRoot()
