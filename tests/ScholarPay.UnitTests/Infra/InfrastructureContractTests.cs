@@ -169,7 +169,10 @@ public sealed partial class InfrastructureContractTests
 	[InlineData("docker compose -f infra/docker-compose.yml config --quiet")]
 	[InlineData("docker compose -f infra/docker-compose.yml -f infra/docker-compose.grafana.yml config --quiet")]
 	[InlineData("scripts/compose-smoke-test.py")]
-	public void CiWorkflow_InfraJob_ValidatesBothComposeFilesAndRunsSmokeTest(string expectedCommandFragment)
+	[InlineData("~/.nuget/packages")]
+	[InlineData("~/.cache/ms-playwright")]
+	[InlineData("dorny/test-reporter@")]
+	public void CiWorkflow_Jobs_ValidateComposeCachingAndInlineTestReporting(string expectedCommandFragment)
 	{
 		var repoRoot = LocateRepoRoot();
 		var ciPath = Path.Combine(repoRoot, ".github", "workflows", "ci.yml");
@@ -178,7 +181,7 @@ public sealed partial class InfrastructureContractTests
 		var ciContent = File.ReadAllText(ciPath);
 		ciContent.Should().Contain(
 			expectedCommandFragment,
-			$"CI infra job must execute '{expectedCommandFragment}'");
+			$"CI workflow must include '{expectedCommandFragment}'");
 	}
 
 	[Theory]
