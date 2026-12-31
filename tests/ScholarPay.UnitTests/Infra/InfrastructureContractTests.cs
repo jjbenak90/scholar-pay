@@ -138,6 +138,7 @@ public sealed partial class InfrastructureContractTests
 	[Theory]
 	[InlineData("AGENTS.md")]
 	[InlineData(".github/copilot-instructions.md")]
+	[InlineData(".github/workflows/cd-containers.yml")]
 	[InlineData("stryker-config.json")]
 	[InlineData("infra/docker-compose.grafana.yml")]
 	[InlineData("infra/grafana/dashboards/scholarpay-overview.json")]
@@ -169,6 +170,34 @@ public sealed partial class InfrastructureContractTests
 		ciContent.Should().Contain(
 			expectedCommandFragment,
 			$"CI infra job must execute '{expectedCommandFragment}'");
+	}
+
+	[Theory]
+	[InlineData("src/ScholarPay.Billing.Api/Dockerfile")]
+	[InlineData("src/ScholarPay.Reconciliation.Api/Dockerfile")]
+	[InlineData("src/ScholarPay.Gateway.Mock/Dockerfile")]
+	[InlineData("src/ScholarPay.Payments.Worker/Dockerfile")]
+	[InlineData("apps/web/Dockerfile")]
+	[InlineData("aquasecurity/trivy-action")]
+	[InlineData("upload-sarif")]
+	[InlineData("sbom: true")]
+	[InlineData("actions/attest-build-provenance")]
+	public void CdContainersWorkflow_MatrixAndSupplyChain_CoversAllServicesAndSecurityGates(string expectedToken)
+	{
+		var repoRoot = LocateRepoRoot();
+		var workflowPath = Path.Combine(repoRoot, ".github", "workflows", "cd-containers.yml");
+		File.Exists(workflowPath).Should().BeTrue();
+
+		var content = File.ReadAllText(workflowPath);
+		content.Should().Contain(
+			expectedToken,
+			$"CD container workflow must include '{expectedToken}'");
+
+		if (expectedToken.EndsWith("Dockerfile", StringComparison.Ordinal))
+		{
+			var dockerfilePath = Path.Combine(repoRoot, expectedToken.Replace('/', Path.DirectorySeparatorChar));
+			File.Exists(dockerfilePath).Should().BeTrue($"referenced Dockerfile '{expectedToken}' must exist");
+		}
 	}
 
 	private static string LocateRepoRoot()
