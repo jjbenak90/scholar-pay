@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.1.1](https://github.com/jjbenak90/scholar-pay/compare/v1.1.0...v1.1.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **infra:** restore LTS container base images and ignore breaking major runtime bumps in Dependabot ([d381bbb](https://github.com/jjbenak90/scholar-pay/commit/d381bbb446ab3661b98107f939e1b134c710cc84))
+
+
+### Documentation
+
+* **readme:** add CD, CodeQL, and Release Please badges and document GHCR supply-chain security ([a0e4d98](https://github.com/jjbenak90/scholar-pay/commit/a0e4d983dafd1a1cea4f43d832c4d1fa8db82485))
+
 ## [1.1.0](https://github.com/jjbenak90/scholar-pay/compare/v1.0.0...v1.1.0) (2026-12-31)
 
 
