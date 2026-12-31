@@ -1,6 +1,9 @@
 # ScholarPay
 
 [![CI](https://github.com/jjbenak90/scholar-pay/actions/workflows/ci.yml/badge.svg)](https://github.com/jjbenak90/scholar-pay/actions/workflows/ci.yml)
+[![CD Containers](https://github.com/jjbenak90/scholar-pay/actions/workflows/cd-containers.yml/badge.svg)](https://github.com/jjbenak90/scholar-pay/actions/workflows/cd-containers.yml)
+[![CodeQL](https://github.com/jjbenak90/scholar-pay/actions/workflows/codeql.yml/badge.svg)](https://github.com/jjbenak90/scholar-pay/actions/workflows/codeql.yml)
+[![Release Please](https://github.com/jjbenak90/scholar-pay/actions/workflows/release-please.yml/badge.svg)](https://github.com/jjbenak90/scholar-pay/actions/workflows/release-please.yml)
 ![.NET 10](https://img.shields.io/badge/.NET-10.0_LTS-512BD4?logo=dotnet&logoColor=white)
 ![Angular 22](https://img.shields.io/badge/Angular-22-DD0031?logo=angular&logoColor=white)
 ![MongoDB 7](https://img.shields.io/badge/MongoDB-7_Replica_Set-47A248?logo=mongodb&logoColor=white)
@@ -277,9 +280,9 @@ Defaults are documented in [`.env.example`](.env.example) and wired into [`infra
 
 ---
 
-## Testing, CI Quality Gates & Accessibility
+## Testing, CI/CD Supply Chain & Accessibility
 
-Every pull request and push to `main` runs the full CI pipeline in [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
+Every pull request and push to `main` runs five SHA-pinned GitHub Actions workflows: [`.github/workflows/ci.yml`](.github/workflows/ci.yml), [`.github/workflows/cd-containers.yml`](.github/workflows/cd-containers.yml), [`.github/workflows/codeql.yml`](.github/workflows/codeql.yml), [`.github/workflows/pr-guardrails.yml`](.github/workflows/pr-guardrails.yml), and [`.github/workflows/release-please.yml`](.github/workflows/release-please.yml), alongside grouped weekly dependency updates in [`.github/dependabot.yml`](.github/dependabot.yml):
 
 ### Backend Verification (`.NET 10`, from repo root)
 
@@ -319,12 +322,35 @@ npm run test:e2e
 - **WCAG 2.2 AA & Screen-Reader Tested (NVDA):** Skip link, proper landmarks (`banner`, `navigation`, `main`, named `region`s), unconditionally mounted polite `role="status"` and assertive `role="alert"` live regions, non-color visual cues (WCAG 1.4.1), static accessible labels with `aria-busy` async guards (preventing `"unavailable"` chatter), `aria-valuetext` sliders, and `Escape` / focus-trap / `inert` modal isolation.
 - **Reusable Primitives (`apps/web/src/app/primitives/`):** `StatusBadgeComponent`, `SegmentedControlComponent`, `ToggleSwitchComponent`, `DrawerComponent`, and `ScrollableRegionDirective` (`[uiScrollableRegion]` — dynamically sets `tabindex="0"`, `role="group"`, and accessible name only while a table actually overflows). Enforced domain-agnostic via ESLint `no-restricted-imports`.
 
-### Infrastructure Validation (from repo root)
+### Infrastructure Validation & Live Smoke Test (from repo root)
 
 ```powershell
 docker compose -f infra/docker-compose.yml config --quiet
 docker compose -f infra/docker-compose.yml -f infra/docker-compose.grafana.yml config --quiet
+
+# Run end-to-end 8-container smoke test (idempotent payment -> async settlement -> HMAC reconciliation)
+python scripts/compose-smoke-test.py --use-existing
 ```
+
+### Pre-Built Container Images (`ghcr.io`) & Supply-Chain Security
+
+Every push to `main` and every `release-please` SemVer release builds all five service Dockerfiles in parallel, enforces a pre-push **Trivy** vulnerability gate (`CRITICAL`/`HIGH` with fixes) with SARIF uploaded to GitHub Code Scanning, publishes immutable images (`latest`, `sha-<commit>`, and `vX.Y.Z`) with **SPDX SBOMs** to GitHub Container Registry, and signs **SLSA build provenance attestations**:
+
+- `ghcr.io/jjbenak90/scholar-pay-billing-api`
+- `ghcr.io/jjbenak90/scholar-pay-reconciliation-api`
+- `ghcr.io/jjbenak90/scholar-pay-gateway-mock`
+- `ghcr.io/jjbenak90/scholar-pay-payments-worker`
+- `ghcr.io/jjbenak90/scholar-pay-web`
+
+```powershell
+# Pull a pre-built image and verify its signed SLSA build provenance
+docker pull ghcr.io/jjbenak90/scholar-pay-billing-api:latest
+gh attestation verify oci://ghcr.io/jjbenak90/scholar-pay-billing-api:latest --owner jjbenak90
+```
+
+- **CodeQL SAST:** Scans both `csharp` (manual `.NET 10` build) and `javascript-typescript` with `security-extended` queries on pushes, PRs, and weekly schedules.
+- **Immutable Action Pins:** Every external GitHub Action across all five workflows is pinned to a 40-character commit SHA (enforced by `InfrastructureContractTests`) and updated automatically by Dependabot.
+- **Automated SemVer Releases:** Conventional Commits drive [`release-please`](.github/workflows/release-please.yml) to maintain [`CHANGELOG.md`](CHANGELOG.md), cut GitHub Releases, and chain SemVer container publishing without requiring Personal Access Tokens.
 
 ---
 
@@ -354,7 +380,15 @@ scholar-pay/
 ├── docs/
 │   ├── adr/                            # Architecture Decision Records (0001–0004)
 │   └── runbook.md                      # Production incident triage runbook
-└── .github/workflows/                  # CI (build, coverage, NetArchTest, Stryker, Playwright Axe, Compose) & PR guardrails
+├── scripts/
+│   ├── check-backend-coverage.py       # Cobertura coverage merger & line-coverage floor enforcer
+│   └── compose-smoke-test.py           # Cross-platform 8-container end-to-end Docker Compose smoke test
+├── CHANGELOG.md                        # Auto-maintained release changelog via release-please
+└── .github/
+    ├── workflows/                      # SHA-pinned CI, CD Containers (Trivy/GHCR/SLSA), CodeQL, PR Guardrails & Release Please
+    ├── dependabot.yml                  # Grouped weekly updates (NuGet, npm, Docker, Compose, GitHub Actions)
+    ├── CODEOWNERS                      # Default repository review ownership
+    └── PULL_REQUEST_TEMPLATE.md        # Standardized verification, PCI & WCAG 2.2 AA PR checklist
 ```
 
 ### Architecture Decision Records & Runbook
