@@ -226,6 +226,7 @@ public sealed partial class InfrastructureContractTests
 	[InlineData("prefix: \"chore(deps)\"")]
 	[InlineData("prefix: \"chore(docker)\"")]
 	[InlineData("prefix: \"ci(deps)\"")]
+	[InlineData("version-update:semver-major")]
 	public void DependabotConfig_AllEcosystems_UseGroupedUpdatesAndConventionalPrefixes(string expectedToken)
 	{
 		var repoRoot = LocateRepoRoot();
@@ -297,6 +298,26 @@ public sealed partial class InfrastructureContractTests
 		content.Should().Contain(
 			expectedToken,
 			$".github/workflows/release-please.yml must configure '{expectedToken}'");
+	}
+
+	[Theory]
+	[InlineData("src/ScholarPay.Billing.Api/Dockerfile", "mcr.microsoft.com/dotnet/sdk:10.0", "mcr.microsoft.com/dotnet/aspnet:10.0")]
+	[InlineData("src/ScholarPay.Reconciliation.Api/Dockerfile", "mcr.microsoft.com/dotnet/sdk:10.0", "mcr.microsoft.com/dotnet/aspnet:10.0")]
+	[InlineData("src/ScholarPay.Gateway.Mock/Dockerfile", "mcr.microsoft.com/dotnet/sdk:10.0", "mcr.microsoft.com/dotnet/aspnet:10.0")]
+	[InlineData("src/ScholarPay.Payments.Worker/Dockerfile", "mcr.microsoft.com/dotnet/sdk:10.0", "mcr.microsoft.com/dotnet/aspnet:10.0")]
+	[InlineData("apps/web/Dockerfile", "node:22-alpine", "nginx/nginx-unprivileged:alpine-slim")]
+	public void ServiceDockerfiles_BaseImages_MatchTargetLtsRuntimes(
+		string relativePath,
+		string expectedBuildImage,
+		string expectedRuntimeImage)
+	{
+		var repoRoot = LocateRepoRoot();
+		var dockerfilePath = Path.Combine(repoRoot, relativePath.Replace('/', Path.DirectorySeparatorChar));
+		File.Exists(dockerfilePath).Should().BeTrue();
+
+		var content = File.ReadAllText(dockerfilePath);
+		content.Should().Contain(expectedBuildImage, $"'{relativePath}' must build on supported LTS image '{expectedBuildImage}'");
+		content.Should().Contain(expectedRuntimeImage, $"'{relativePath}' must run on supported image '{expectedRuntimeImage}'");
 	}
 
 	private static string LocateRepoRoot()
