@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.3.0](https://github.com/jjbenak90/scholar-pay/compare/v1.2.0...v1.3.0) (2027-01-01)
+
+
+### Features
+
+* **mcp:** add DemoTokenAuthHandler and Polly-resilient Billing and Reconciliation HTTP clients ([0532cd5](https://github.com/jjbenak90/scholar-pay/commit/0532cd5748490ccc95ed714dd88bab1a1bc792d8))
+* **mcp:** add OpsMcp domain models, options, validation, trace links, and chaos presets ([c4a3df6](https://github.com/jjbenak90/scholar-pay/commit/c4a3df6f9875ca88f363d44e315480b014d900a5))
+
+
+### Code Refactoring
+
+* **billing:** move IPaymentStatusClient to Abstractions and split inline consumers, options, and service types ([a91c78f](https://github.com/jjbenak90/scholar-pay/commit/a91c78f45df4f29e58429a4ce93944892ee6f383))
+* **gateway:** extract inline response, domain, and service types into dedicated files ([e90e6d0](https://github.com/jjbenak90/scholar-pay/commit/e90e6d0dbdf06366e3c54f763bb913414f279066))
+* **mcp:** extract inline controller response and domain helper types into dedicated files ([7a49f7c](https://github.com/jjbenak90/scholar-pay/commit/7a49f7cc789f39fddb1525ebe1be59f107db7b57))
+* **reconciliation:** split inline consumers, response models, options, and service types into dedicated files ([756e638](https://github.com/jjbenak90/scholar-pay/commit/756e63842577a8d665c0a82d932f9f945d66dbca))
+* **shared:** split JwtAuth and ChaosBounds into one type per file ([a32a78d](https://github.com/jjbenak90/scholar-pay/commit/a32a78d01881c068991a70195f3c1c902e4ca409))
+* **worker:** move IGatewayClient to Abstractions and split inline consumer and service types ([90e0122](https://github.com/jjbenak90/scholar-pay/commit/90e0122c7e5126f694305c0c01c8902bd5b0eb8e))
+
 ## [1.2.0](https://github.com/jjbenak90/scholar-pay/compare/v1.1.1...v1.2.0) (2027-01-01)
 
 
