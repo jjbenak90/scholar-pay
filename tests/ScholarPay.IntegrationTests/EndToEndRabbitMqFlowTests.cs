@@ -33,7 +33,7 @@ using Xunit;
 using GatewayProcessorService = GatewayMockApp::ScholarPay.Gateway.Mock.Services.GatewayProcessorService;
 using GatewayWebhookOptions = GatewayMockApp::ScholarPay.Gateway.Mock.Services.GatewayWebhookOptions;
 using WorkerGatewayClientExtensions = WorkerApp::ScholarPay.Payments.Worker.Services.GatewayClientServiceCollectionExtensions;
-using WorkerGatewayClient = WorkerApp::ScholarPay.Payments.Worker.Services.IGatewayClient;
+using WorkerGatewayClient = WorkerApp::ScholarPay.Payments.Worker.Services.Abstractions.IGatewayClient;
 using WorkerPaymentRequestedConsumer = WorkerApp::ScholarPay.Payments.Worker.Consumers.PaymentRequestedConsumer;
 using WorkerPaymentRequestedFaultConsumer = WorkerApp::ScholarPay.Payments.Worker.Consumers.PaymentRequestedFaultConsumer;
 

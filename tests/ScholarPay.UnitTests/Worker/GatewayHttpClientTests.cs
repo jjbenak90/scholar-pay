@@ -12,6 +12,7 @@ using Polly;
 using Polly.CircuitBreaker;
 using Polly.Timeout;
 using ScholarPay.Payments.Worker.Services;
+using ScholarPay.Payments.Worker.Services.Abstractions;
 using ScholarPay.Shared.Contracts;
 using ScholarPay.Shared.Observability;
 using Xunit;
