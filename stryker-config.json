@@ -8,7 +8,10 @@
 		"mutate": [
 			"Security/PiiRedactor.cs",
 			"Security/WebhookSigner.cs",
-			"Security/JwtAuth.cs",
+			"Security/JwtOptions.cs",
+			"Security/JwtTokenService.cs",
+			"Security/AuthExtensions.cs",
+			"Chaos/ChaosBounds.cs",
 			"Chaos/ChaosSettings.cs"
 		],
 		"reporters": [
