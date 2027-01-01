@@ -1,10 +1,9 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using ScholarPay.Gateway.Mock.Models;
 using ScholarPay.Shared;
 
 namespace ScholarPay.Gateway.Mock.Controllers;
-
-public sealed record HealthResponse(string Status, string Service);
 
 [ApiController]
 [AllowAnonymous]
