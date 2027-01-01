@@ -12,11 +12,3 @@ public sealed record ReconciliationSweepResponse(
 public sealed record TriageActionRequest(
 	string ReasonCode,
 	string? Notes = null);
-
-public sealed class GatewayChaosProxyOptions
-{
-	public const string SectionName = "Gateway";
-	public const string DefaultBaseUrl = "http://localhost:5003";
-
-	public string BaseUrl { get; init; } = DefaultBaseUrl;
-}

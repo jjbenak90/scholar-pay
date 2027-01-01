@@ -11,19 +11,6 @@ using ScholarPay.Shared.Observability;
 
 namespace ScholarPay.Reconciliation.Api.Services;
 
-public enum TriageActionStatus
-{
-	Succeeded,
-	ValidationFailed,
-	NotFound,
-	InvalidTransition,
-}
-
-public sealed record TriageActionResult(
-	TriageActionStatus Status,
-	ReconciliationExceptionRecord? Exception = null,
-	string? ErrorMessage = null);
-
 public sealed class ReconciliationEngineService(
 	ReconciliationMongoContext mongoContext,
 	IPublishEndpoint publishEndpoint,

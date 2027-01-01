@@ -21,7 +21,7 @@ using LedgerEntryStatuses = ReconciliationApp::ScholarPay.Reconciliation.Api.Dom
 using ReconciliationCollectionNames = ReconciliationApp::ScholarPay.Reconciliation.Api.Infrastructure.ReconciliationCollectionNames;
 using ReconciliationExceptionStatuses = ReconciliationApp::ScholarPay.Reconciliation.Api.Domain.ReconciliationExceptionStatuses;
 using ReconciliationMongoContext = ReconciliationApp::ScholarPay.Reconciliation.Api.Infrastructure.ReconciliationMongoContext;
-using WebhookReceiptResponse = ReconciliationApp::ScholarPay.Reconciliation.Api.Controllers.WebhookReceiptResponse;
+using WebhookReceiptResponse = ReconciliationApp::ScholarPay.Reconciliation.Api.Models.WebhookReceiptResponse;
 using WebhookVerificationOptions = ReconciliationApp::ScholarPay.Reconciliation.Api.Services.WebhookVerificationOptions;
 
 namespace ScholarPay.IntegrationTests;

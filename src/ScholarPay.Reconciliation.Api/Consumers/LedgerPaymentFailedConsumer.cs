@@ -9,44 +9,6 @@ using ScholarPay.Shared.Observability;
 
 namespace ScholarPay.Reconciliation.Api.Consumers;
 
-public sealed class LedgerPaymentSucceededConsumer(
-	ReconciliationMongoContext mongoContext,
-	ILogger<LedgerPaymentSucceededConsumer> logger) : IConsumer<PaymentSucceeded>
-{
-	public async Task Consume(ConsumeContext<PaymentSucceeded> context)
-	{
-		var message = context.Message;
-		var cancellationToken = context.CancellationToken;
-
-		var entry = new LedgerEntry(
-			PaymentId: message.PaymentId,
-			EnrollmentId: message.EnrollmentId,
-			InstallmentNumber: message.InstallmentNumber,
-			InstitutionId: message.InstitutionId,
-			ExpectedAmountCents: message.AmountCents,
-			Currency: message.Currency,
-			Status: LedgerEntryStatuses.Succeeded,
-			GatewayTransactionId: message.GatewayTransactionId,
-			ErrorCode: null,
-			ErrorMessage: null,
-			MovedToDlq: false,
-			TraceId: message.TraceId,
-			RecordedAtUtc: message.ProcessedAtUtc);
-
-		await mongoContext.LedgerEntries.ReplaceOneAsync(
-			e => e.PaymentId == entry.PaymentId,
-			entry,
-			new ReplaceOptions { IsUpsert = true },
-			cancellationToken);
-
-		LedgerConsumerLog.LedgerSucceededRecorded(
-			logger,
-			entry.PaymentId,
-			entry.ExpectedAmountCents,
-			entry.GatewayTransactionId ?? string.Empty);
-	}
-}
-
 public sealed class LedgerPaymentFailedConsumer(
 	ReconciliationMongoContext mongoContext,
 	ScholarPayMetrics metrics,
@@ -70,7 +32,7 @@ public sealed class LedgerPaymentFailedConsumer(
 		if (existing is not null
 			&& string.Equals(existing.Status, LedgerEntryStatuses.Succeeded, StringComparison.Ordinal))
 		{
-			LedgerConsumerLog.LedgerFailureIgnoredAlreadySucceeded(logger, message.PaymentId, message.ErrorCode);
+			LedgerPaymentFailedConsumerLog.LedgerFailureIgnoredAlreadySucceeded(logger, message.PaymentId, message.ErrorCode);
 			return;
 		}
 
@@ -95,7 +57,7 @@ public sealed class LedgerPaymentFailedConsumer(
 			new ReplaceOptions { IsUpsert = true },
 			cancellationToken);
 
-		LedgerConsumerLog.LedgerFailedRecorded(logger, entry.PaymentId, message.ErrorCode, message.MovedToDlq);
+		LedgerPaymentFailedConsumerLog.LedgerFailedRecorded(logger, entry.PaymentId, message.ErrorCode, message.MovedToDlq);
 
 		if (!message.MovedToDlq)
 		{
@@ -132,7 +94,7 @@ public sealed class LedgerPaymentFailedConsumer(
 		}
 		catch (MongoWriteException ex) when (ex.WriteError?.Code == DuplicateKeyMongoErrorCode)
 		{
-			LedgerConsumerLog.DuplicateDlqExceptionSkipped(logger, entry.PaymentId, dedupKey);
+			LedgerPaymentFailedConsumerLog.DuplicateDlqExceptionSkipped(logger, entry.PaymentId, dedupKey);
 			return;
 		}
 
@@ -161,21 +123,12 @@ public sealed class LedgerPaymentFailedConsumer(
 				RaisedAtUtc: nowUtc),
 			cancellationToken);
 
-		LedgerConsumerLog.DlqExceptionRaised(logger, exceptionRecord.Id, entry.PaymentId, message.ErrorCode);
+		LedgerPaymentFailedConsumerLog.DlqExceptionRaised(logger, exceptionRecord.Id, entry.PaymentId, message.ErrorCode);
 	}
 }
 
-internal static partial class LedgerConsumerLog
+internal static partial class LedgerPaymentFailedConsumerLog
 {
-	[LoggerMessage(
-		Level = LogLevel.Information,
-		Message = "Recorded Succeeded ledger entry for payment {PaymentId} ({AmountCents} cents, gateway tx {GatewayTransactionId}).")]
-	public static partial void LedgerSucceededRecorded(
-		ILogger logger,
-		string paymentId,
-		long amountCents,
-		string gatewayTransactionId);
-
 	[LoggerMessage(
 		Level = LogLevel.Warning,
 		Message = "Recorded Failed ledger entry for payment {PaymentId} ({ErrorCode}, movedToDlq={MovedToDlq}).")]

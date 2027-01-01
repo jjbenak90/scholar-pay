@@ -1,16 +1,11 @@
 using System.Text;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using ScholarPay.Reconciliation.Api.Models;
 using ScholarPay.Reconciliation.Api.Services;
 using ScholarPay.Shared.Contracts;
 
 namespace ScholarPay.Reconciliation.Api.Controllers;
-
-public sealed record WebhookReceiptResponse(
-	string WebhookId,
-	string PaymentId,
-	string GatewayTransactionId,
-	bool Duplicate);
 
 [ApiController]
 [AllowAnonymous]

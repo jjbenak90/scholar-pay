@@ -8,27 +8,6 @@ using ScholarPay.Shared.Security;
 
 namespace ScholarPay.Reconciliation.Api.Services;
 
-public sealed class WebhookVerificationOptions
-{
-	public const string SectionName = "Webhook";
-	public const string DefaultSecret = "ScholarPay-Dev-WebhookSecret-ReplaceInProduction-2026!";
-
-	public string Secret { get; init; } = DefaultSecret;
-}
-
-public enum WebhookIngestionStatus
-{
-	Accepted,
-	Duplicate,
-	InvalidSignature,
-	InvalidPayload,
-}
-
-public sealed record WebhookIngestionResult(
-	WebhookIngestionStatus Status,
-	GatewaySettlementRecord? Record = null,
-	string? ErrorMessage = null);
-
 public sealed class WebhookIngestionService(
 	ReconciliationMongoContext mongoContext,
 	IPublishEndpoint publishEndpoint,

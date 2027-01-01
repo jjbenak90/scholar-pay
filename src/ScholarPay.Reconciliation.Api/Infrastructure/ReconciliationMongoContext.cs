@@ -1,7 +1,3 @@
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
@@ -9,25 +5,6 @@ using MongoDB.Driver;
 using ScholarPay.Reconciliation.Api.Domain;
 
 namespace ScholarPay.Reconciliation.Api.Infrastructure;
-
-public static class ReconciliationCollectionNames
-{
-	public const string LedgerEntries = "ledger_entries";
-	public const string GatewaySettlements = "gateway_settlements";
-	public const string Exceptions = "reconciliation_exceptions";
-	public const string AuditEntries = "audit_entries";
-}
-
-public sealed class ReconciliationMongoOptions
-{
-	public const string SectionName = "Mongo";
-	public const string DefaultConnectionString = "mongodb://localhost:27017/scholarpay_reconciliation?replicaSet=rs0&directConnection=true";
-	public const string DefaultDatabaseName = "scholarpay_reconciliation";
-
-	public string ConnectionString { get; init; } = DefaultConnectionString;
-	public string DatabaseName { get; init; } = DefaultDatabaseName;
-	public bool SkipStartupInitialization { get; init; }
-}
 
 public sealed class ReconciliationMongoContext
 {
@@ -133,73 +110,4 @@ public sealed class ReconciliationMongoContext
 			});
 		}
 	}
-}
-
-public sealed class ReconciliationMongoStartupService(
-	ReconciliationMongoContext mongoContext,
-	ReconciliationMongoOptions options,
-	ILogger<ReconciliationMongoStartupService> logger) : IHostedService
-{
-	public async Task StartAsync(CancellationToken cancellationToken)
-	{
-		if (options.SkipStartupInitialization)
-		{
-			ReconciliationInfraLog.MongoStartupSkipped(logger);
-			return;
-		}
-
-		await mongoContext.EnsureIndexesAsync(cancellationToken);
-		ReconciliationInfraLog.MongoStartupCompleted(logger, options.DatabaseName);
-	}
-
-	public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-}
-
-public static class ReconciliationMongoServiceCollectionExtensions
-{
-	public static IServiceCollection AddReconciliationMongo(
-		this IServiceCollection services,
-		IConfiguration configuration)
-	{
-		ArgumentNullException.ThrowIfNull(services);
-		ArgumentNullException.ThrowIfNull(configuration);
-
-		services.AddSingleton(sp =>
-		{
-			var liveConfiguration = sp.GetRequiredService<IConfiguration>();
-			var bound = liveConfiguration
-				.GetSection(ReconciliationMongoOptions.SectionName)
-				.Get<ReconciliationMongoOptions>()
-				?? new ReconciliationMongoOptions();
-			var envConnectionString = liveConfiguration["MONGO_CONNECTION_STRING"];
-
-			if (string.IsNullOrWhiteSpace(envConnectionString))
-			{
-				return bound;
-			}
-
-			return new ReconciliationMongoOptions
-			{
-				ConnectionString = envConnectionString,
-				DatabaseName = bound.DatabaseName,
-				SkipStartupInitialization = bound.SkipStartupInitialization,
-			};
-		});
-
-		services.AddSingleton<IMongoClient>(sp =>
-			new MongoClient(sp.GetRequiredService<ReconciliationMongoOptions>().ConnectionString));
-		services.AddSingleton<ReconciliationMongoContext>();
-		services.AddHostedService<ReconciliationMongoStartupService>();
-
-		return services;
-	}
-}
-
-internal static partial class ReconciliationInfraLog
-{
-	[LoggerMessage(Level = LogLevel.Information, Message = "Reconciliation MongoDB startup initialization skipped by configuration.")]
-	public static partial void MongoStartupSkipped(ILogger logger);
-
-	[LoggerMessage(Level = LogLevel.Information, Message = "Reconciliation MongoDB indexes verified for database {DatabaseName}.")]
-	public static partial void MongoStartupCompleted(ILogger logger, string databaseName);
 }
