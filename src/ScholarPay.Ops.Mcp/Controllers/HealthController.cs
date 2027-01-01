@@ -1,13 +1,9 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using ScholarPay.Ops.Mcp.Models;
 using ScholarPay.Shared;
 
 namespace ScholarPay.Ops.Mcp.Controllers;
-
-public sealed record OpsMcpHealthResponse(
-	string Status,
-	string Service,
-	string Transport);
 
 [ApiController]
 [AllowAnonymous]

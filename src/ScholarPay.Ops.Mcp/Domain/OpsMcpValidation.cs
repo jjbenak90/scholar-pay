@@ -2,12 +2,6 @@ using System.Text.RegularExpressions;
 
 namespace ScholarPay.Ops.Mcp.Domain;
 
-public sealed record ValidationOutcome(bool IsValid, string? ErrorMessage = null)
-{
-	public static ValidationOutcome Valid { get; } = new(true);
-	public static ValidationOutcome Invalid(string errorMessage) => new(false, errorMessage);
-}
-
 public static partial class OpsMcpValidation
 {
 	public static ValidationOutcome ValidateEntityId(string? value, string fieldName)

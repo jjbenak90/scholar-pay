@@ -1,6 +1,7 @@
 using FluentAssertions;
 using Microsoft.AspNetCore.Mvc;
 using ScholarPay.Ops.Mcp.Controllers;
+using ScholarPay.Ops.Mcp.Models;
 using ScholarPay.Shared;
 using Xunit;
 
