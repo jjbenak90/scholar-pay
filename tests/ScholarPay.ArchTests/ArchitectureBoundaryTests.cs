@@ -19,6 +19,7 @@ public sealed class ArchitectureBoundaryTests
 		ServiceNames.PaymentsWorker,
 		ServiceNames.GatewayMock,
 		ServiceNames.ReconciliationApi,
+		ServiceNames.OpsMcp,
 	];
 
 	private static readonly string[] MonetaryMemberKeywords =
@@ -45,10 +46,12 @@ public sealed class ArchitectureBoundaryTests
 	[InlineData(ServiceNames.PaymentsWorker)]
 	[InlineData(ServiceNames.GatewayMock)]
 	[InlineData(ServiceNames.ReconciliationApi)]
+	[InlineData(ServiceNames.OpsMcp)]
 	[InlineData("MongoDB.Driver")]
 	[InlineData("MongoDB.Bson")]
 	[InlineData("MassTransit")]
 	[InlineData("MassTransit.RabbitMQ")]
+	[InlineData("ModelContextProtocol")]
 	public void Shared_ShouldNotReferenceServiceOrInfrastructureAssembly(string forbiddenAssemblyPrefix)
 	{
 		var sharedAssembly = typeof(ServiceNames).Assembly;
@@ -94,6 +97,7 @@ public sealed class ArchitectureBoundaryTests
 	[InlineData(ServiceNames.PaymentsWorker)]
 	[InlineData(ServiceNames.GatewayMock)]
 	[InlineData(ServiceNames.ReconciliationApi)]
+	[InlineData(ServiceNames.OpsMcp)]
 	public void Service_ShouldNotDirectlyReferenceOtherServices(string serviceName)
 	{
 		var assembly = Assembly.Load(serviceName);
@@ -126,6 +130,7 @@ public sealed class ArchitectureBoundaryTests
 	[InlineData(ServiceNames.GatewayMock, true)]
 	[InlineData(ServiceNames.PaymentsWorker, false)]
 	[InlineData(ServiceNames.ReconciliationApi, true)]
+	[InlineData(ServiceNames.OpsMcp, true)]
 	public void DomainTypes_ShouldNotDependOnAspNetCore(string serviceName, bool expectDomainTypesPresent)
 	{
 		var assembly = Assembly.Load(serviceName);
@@ -157,6 +162,7 @@ public sealed class ArchitectureBoundaryTests
 	[InlineData(ServiceNames.BillingApi, true)]
 	[InlineData(ServiceNames.GatewayMock, true)]
 	[InlineData(ServiceNames.ReconciliationApi, true)]
+	[InlineData(ServiceNames.OpsMcp, true)]
 	[InlineData(ServiceNames.PaymentsWorker, false)]
 	public void HttpApiControllers_ShouldFollowWebApiConventionsAndDocumentResponseTypes(
 		string serviceName,
@@ -215,6 +221,7 @@ public sealed class ArchitectureBoundaryTests
 	[InlineData(ServiceNames.GatewayMock, true)]
 	[InlineData(ServiceNames.PaymentsWorker, false)]
 	[InlineData(ServiceNames.ReconciliationApi, true)]
+	[InlineData(ServiceNames.OpsMcp, true)]
 	public void MonetaryMembers_InDomainModelsAndContracts_MustUseIntegerCentsNeverFloatingPoint(
 		string assemblyName,
 		bool expectMonetaryMembersPresent)
@@ -281,6 +288,7 @@ public sealed class ArchitectureBoundaryTests
 	[InlineData(ServiceNames.GatewayMock, true)]
 	[InlineData(ServiceNames.PaymentsWorker, true)]
 	[InlineData(ServiceNames.ReconciliationApi, true)]
+	[InlineData(ServiceNames.OpsMcp, false)]
 	public void PublicAsyncMethods_InControllersAndServices_MustPropagateCancellationTokenAndUseAsyncSuffix(
 		string serviceName,
 		bool expectAsyncMethodsPresent)
