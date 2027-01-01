@@ -9,31 +9,6 @@ using ScholarPay.Shared.Security;
 
 namespace ScholarPay.Billing.Api.Services;
 
-public enum PaymentSubmissionStatus
-{
-	Created,
-	Replayed,
-	ValidationFailed,
-	NotFound,
-	Forbidden,
-	IdempotencyConflict,
-	InstallmentNotPayable,
-}
-
-public sealed record PaymentSubmissionCommand(
-	string IdempotencyKey,
-	string EnrollmentId,
-	int InstallmentNumber,
-	string PaymentMethodToken,
-	string CallerId,
-	bool IsAdmin,
-	bool IsReplay = false);
-
-public sealed record PaymentSubmissionResult(
-	PaymentSubmissionStatus Status,
-	PaymentRecord? Payment = null,
-	string? ErrorMessage = null);
-
 public sealed class PaymentSubmissionService(
 	BillingMongoContext mongoContext,
 	ScholarPayMetrics metrics,

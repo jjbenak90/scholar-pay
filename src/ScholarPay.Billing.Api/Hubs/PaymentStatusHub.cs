@@ -1,23 +1,10 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
+using ScholarPay.Billing.Api.Hubs.Abstractions;
 using ScholarPay.Shared.Security;
 
 namespace ScholarPay.Billing.Api.Hubs;
-
-public sealed record PaymentStatusUpdate(
-	string PaymentId,
-	string EnrollmentId,
-	int InstallmentNumber,
-	string Status,
-	DateTimeOffset UpdatedAtUtc,
-	string? GatewayTransactionId = null,
-	string? ErrorMessage = null);
-
-public interface IPaymentStatusClient
-{
-	Task PaymentStatusChanged(PaymentStatusUpdate update);
-}
 
 [Authorize(Policy = AuthPolicies.FamilyOrAdmin)]
 public sealed class PaymentStatusHub : Hub<IPaymentStatusClient>

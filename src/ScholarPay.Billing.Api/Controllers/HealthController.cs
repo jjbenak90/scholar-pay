@@ -2,13 +2,10 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MongoDB.Bson;
 using ScholarPay.Billing.Api.Infrastructure;
+using ScholarPay.Billing.Api.Models;
 using ScholarPay.Shared;
 
 namespace ScholarPay.Billing.Api.Controllers;
-
-public sealed record HealthResponse(string Status, string Service);
-
-public sealed record ReadinessResponse(string Status, string Service, string Dependencies);
 
 [ApiController]
 [AllowAnonymous]

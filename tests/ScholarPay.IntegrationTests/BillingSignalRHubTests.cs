@@ -13,6 +13,7 @@ using Microsoft.IdentityModel.Tokens;
 using MongoDB.Driver;
 using ScholarPay.Billing.Api.Domain;
 using ScholarPay.Billing.Api.Hubs;
+using ScholarPay.Billing.Api.Hubs.Abstractions;
 using ScholarPay.Billing.Api.Infrastructure;
 using ScholarPay.IntegrationTests.Infrastructure;
 using ScholarPay.Shared.Contracts;
