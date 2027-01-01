@@ -60,14 +60,16 @@ public sealed class ObservabilityTests
 	}
 
 	[Theory]
-	[InlineData(ServiceNames.BillingApi, null)]
-	[InlineData(ServiceNames.BillingApi, "")]
-	[InlineData(ServiceNames.GatewayMock, "not-a-valid-uri")]
-	[InlineData(ServiceNames.PaymentsWorker, "http://127.0.0.1:1")]
-	[InlineData(ServiceNames.ReconciliationApi, "https://127.0.0.1:1")]
+	[InlineData(ServiceNames.BillingApi, null, false)]
+	[InlineData(ServiceNames.BillingApi, "", false)]
+	[InlineData(ServiceNames.GatewayMock, "not-a-valid-uri", false)]
+	[InlineData(ServiceNames.PaymentsWorker, "http://127.0.0.1:1", false)]
+	[InlineData(ServiceNames.ReconciliationApi, "https://127.0.0.1:1", false)]
+	[InlineData(ServiceNames.OpsMcp, null, true)]
 	public void AddScholarPayObservability_OtlpEndpointConfigurations_ExportsSpansAndLowCardinalityMetrics(
 		string serviceName,
-		string? otlpEndpoint)
+		string? otlpEndpoint,
+		bool logToStandardError)
 	{
 		var exportedActivities = new List<Activity>();
 		var exportedMetrics = new List<Metric>();
@@ -86,7 +88,7 @@ public sealed class ObservabilityTests
 			tracer.AddInMemoryExporter(exportedActivities));
 		builder.Services.ConfigureOpenTelemetryMeterProvider(meter =>
 			meter.AddInMemoryExporter(exportedMetrics));
-		builder.AddScholarPayObservability(serviceName);
+		builder.AddScholarPayObservability(serviceName, logToStandardError);
 
 		using var host = builder.Build();
 		var tracerProvider = host.Services.GetRequiredService<TracerProvider>();

@@ -15,6 +15,7 @@ public sealed class ServiceNamesTests
 			ServiceNames.PaymentsWorker,
 			ServiceNames.GatewayMock,
 			ServiceNames.ReconciliationApi,
+			ServiceNames.OpsMcp,
 		];
 
 		names.Should().OnlyHaveUniqueItems();

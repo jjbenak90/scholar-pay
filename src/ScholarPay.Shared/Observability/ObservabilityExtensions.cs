@@ -18,7 +18,8 @@ public static class ObservabilityExtensions
 
 	public static IHostApplicationBuilder AddScholarPayObservability(
 		this IHostApplicationBuilder builder,
-		string serviceName)
+		string serviceName,
+		bool logToStandardError = false)
 	{
 		ArgumentNullException.ThrowIfNull(builder);
 		ArgumentException.ThrowIfNullOrWhiteSpace(serviceName);
@@ -38,7 +39,9 @@ public static class ObservabilityExtensions
 				.Enrich.WithProperty("service.name", serviceName)
 				.Enrich.WithProperty("deployment.environment", builder.Environment.EnvironmentName)
 				.Enrich.With<TraceContextEnricher>()
-				.WriteTo.Console(new RenderedCompactJsonFormatter());
+				.WriteTo.Console(
+					new RenderedCompactJsonFormatter(),
+					standardErrorFromLevel: logToStandardError ? LogEventLevel.Verbose : null);
 
 			if (hasValidOtlpUri && otlpUri is not null)
 			{
