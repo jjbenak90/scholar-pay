@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/jjbenak90/scholar-pay/compare/v1.1.1...v1.2.0) (2027-01-01)
+
+
+### Features
+
+* **mcp:** scaffold minimal ScholarPay.Ops.Mcp dual-transport host shell ([49f4358](https://github.com/jjbenak90/scholar-pay/commit/49f4358d244732a2b30506c7c52772e9fb653dd7))
+
 ## [1.1.1](https://github.com/jjbenak90/scholar-pay/compare/v1.1.0...v1.1.1) (2026-12-31)
 
 
